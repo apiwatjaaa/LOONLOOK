@@ -35,10 +35,11 @@ type Opts = {
   gapY: number | null // เส้นแบ่งเสื้อ/กางเกงที่หาได้ (สัดส่วนความสูง) หรือ null
   buf: RecolorBuffers
   strength?: number // ความแรงของรอยยับจากเสื้อจริง
+  mirror?: boolean // ภาพจะถูกกลับด้านตอนแสดง → กลับรูปสกรีนไว้ก่อน ให้อ่านออกตรง
 }
 
 /** คืน canvas ลายผ้าที่ย้อมแล้ว (โปร่งใสนอกเสื้อผ้า) ขนาด w×h */
-export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, strength = 0.9 }: Opts) {
+export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, strength = 0.9, mirror = false }: Opts) {
   const prep = (c: HTMLCanvasElement) => {
     if (c.width !== w) c.width = w
     if (c.height !== h) c.height = h
@@ -78,14 +79,48 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
     }
   }
 
-  const fill = (fab: Fabric) => {
+  // ลายเดียว: หาจุดกลาง + มุมเอียงของชิ้นนั้นจากข้อต่อ (ท่อนบน = ไหล่→สะโพก, ท่อนล่าง = สะโพก→เข่า)
+  const printPlace = (part: 'top' | 'bottom') => {
+    const fallback = { x: center.x, y: center.y + unit * 3, angle: 0, size: unit * 4.4 }
+    if (!lm) return { x: w / 2, y: h / 2, angle: 0, size: Math.min(w, h) * 0.5 }
+    const p = (i: number) => ({ x: lm[i].x * w, y: lm[i].y * h })
+    const mid = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+    const sR = p(12), sL = p(11), hR = p(24), hL = p(23)
+    const shoulderW = unit * 4
+    if (part === 'top') {
+      if (!hipsVisible(lm)) return { ...fallback, angle: Math.atan2(sL.y - sR.y, sL.x - sR.x) }
+      // กลางลำตัว (ค่อนไปทางอก) เอียงตามแนวไหล่
+      const s = mid(sR, sL), hp = mid(hR, hL)
+      return { x: s.x + (hp.x - s.x) * 0.45, y: s.y + (hp.y - s.y) * 0.45, angle: Math.atan2(sL.y - sR.y, sL.x - sR.x), size: shoulderW * 1.1 }
+    }
+    const hp = mid(hR, hL)
+    const kneeOk = (lm[25].visibility ?? 1) > 0.5 && (lm[26].visibility ?? 1) > 0.5
+    const k = kneeOk ? mid(p(26), p(25)) : { x: hp.x, y: hp.y + shoulderW }
+    return { x: hp.x + (k.x - hp.x) * 0.45, y: hp.y + (k.y - hp.y) * 0.45, angle: Math.atan2(hL.y - hR.y, hL.x - hR.x), size: shoulderW * 1.1 }
+  }
+
+  const fill = (fab: Fabric, part: 'top' | 'bottom') => {
+    if (fab.single) {
+      // พื้นผ้าสีเดียวกับขอบรูป แล้ววางรูปเดียวกลางชิ้น (ไม่ปูซ้ำ)
+      fctx.fillStyle = fab.single.bg
+      fctx.fillRect(0, 0, w, h)
+      const at = printPlace(part)
+      const size = at.size * fab.single.scale
+      fctx.save()
+      fctx.translate(at.x, at.y)
+      fctx.rotate(at.angle + (fab.rotation * Math.PI) / 180)
+      if (mirror) fctx.scale(-1, 1)
+      fctx.drawImage(fab.canvas, -size / 2, -size / 2, size, size)
+      fctx.restore()
+      return
+    }
     const pat = fctx.createPattern(fab.canvas, 'repeat')
     if (!pat) return
     pat.setTransform(new DOMMatrix().translate(center.x, center.y).rotate(fab.rotation).scale(unit / 64))
     fctx.fillStyle = pat
     fctx.fillRect(0, 0, w, h)
   }
-  if (top) fill(top)
+  if (top) fill(top, 'top')
   if (bottom && waist) {
     const [a, b] = waist
     const slope = (b.y - a.y) / (b.x - a.x || 1)
@@ -98,9 +133,9 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
     fctx.lineTo(0, h)
     fctx.closePath()
     fctx.clip()
-    fill(bottom)
+    fill(bottom, 'bottom')
     fctx.restore()
-  } else if (bottom && !top) fill(bottom)
+  } else if (bottom && !top) fill(bottom, 'bottom')
 
   // ตัดให้อยู่เฉพาะเสื้อผ้า
   fctx.globalCompositeOperation = 'destination-in'

@@ -15,6 +15,7 @@ export type SlotConfig = {
   rotation?: number // องศาหมุนลาย
   finish?: Finish // เนื้อผ้า
   enabled?: boolean // false = ไม่ใส่ชิ้นนี้
+  single?: boolean // true = ลายเดียว (สกรีนรูปเดียวกลางชุด) / false = ลายซ้ำทั้งผืน
 }
 
 export type OutfitConfigs = Partial<Record<GarmentSlot, SlotConfig>>

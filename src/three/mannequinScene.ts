@@ -1,3 +1,4 @@
+import { makePrintCanvas } from '../lib/print'
 import type { SlotConfig } from '../store/useOutfit'
 import { buildGarment, buildMannequin, type Mesh } from './geometry'
 
@@ -51,6 +52,8 @@ uniform float uRot;
 uniform int uFinish;    // 0 ด้าน, 1 ซาติน, 2 ยีนส์, 3 ไหมพรม
 uniform float uFold;
 uniform vec3 uCam;
+uniform int uSingle;    // 1 = ลายเดียว (สกรีนรูปเดียว ฉายจากด้านหน้า)
+uniform vec3 uPrint;    // กลางรูป x, y และขนาดด้าน (หน่วยเดียวกับหุ่น)
 
 vec3 hueRotate(vec3 c, float a) {
   float cs = cos(a), sn = sin(a);
@@ -81,6 +84,11 @@ void main() {
 
     float c = cos(uRot), s = sin(uRot);
     vec2 uv = mat2(c, -s, s, c) * vUv / uTile;
+    if (uSingle == 1) {
+      // ฉายรูปจากด้านหน้า (แกน x,y) ครั้งเดียว ขอบนอกรูป = สีพื้น (texture แบบ clamp)
+      uv = mat2(c, -s, s, c) * (vPos.xy - uPrint.xy) / uPrint.z;
+      uv = vec2(uv.x + 0.5, 0.5 - uv.y);
+    }
     vec3 t = texture(uTex, uv).rgb;
     t = hueRotate(t, uHue);
     float l = dot(t, vec3(0.299, 0.587, 0.114));
@@ -182,7 +190,7 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
   const U = {
     proj: loc('uProj'), view: loc('uView'), tex: loc('uTex'), mode: loc('uMode'), tint: loc('uTint'),
     tintOn: loc('uTintOn'), hue: loc('uHue'), sat: loc('uSat'), tile: loc('uTile'), rot: loc('uRot'),
-    finish: loc('uFinish'), fold: loc('uFold'), cam: loc('uCam'),
+    finish: loc('uFinish'), fold: loc('uFold'), cam: loc('uCam'), single: loc('uSingle'), print: loc('uPrint'),
   }
   const A = { pos: gl.getAttribLocation(prog, 'aPos'), nrm: gl.getAttribLocation(prog, 'aNrm'), uv: gl.getAttribLocation(prog, 'aUv') }
   gl.enable(gl.DEPTH_TEST)
@@ -212,11 +220,25 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
   }
 
   const body = upload(buildMannequin())
-  const garmentCache = new Map<string, { gpu: Gpu; fold: number } | null>()
+  type Box = { cx: number; cy: number; w: number; h: number }
+  const garmentCache = new Map<string, { gpu: Gpu; fold: number; box: Box } | null>()
   const getGarment = (id: string) => {
     if (!garmentCache.has(id)) {
       const g = buildGarment(id)
-      garmentCache.set(id, g ? { gpu: upload(g.mesh), fold: g.fold } : null)
+      // กรอบของชิ้น (มองจากด้านหน้า) ใช้วางลายเดียวให้อยู่กลางชิ้น
+      let box: Box = { cx: 0, cy: 0, w: 1, h: 1 }
+      if (g) {
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
+        for (let i = 0; i < g.mesh.pos.length; i += 3) {
+          const x = g.mesh.pos[i], y = g.mesh.pos[i + 1]
+          if (x < x0) x0 = x
+          if (x > x1) x1 = x
+          if (y < y0) y0 = y
+          if (y > y1) y1 = y
+        }
+        box = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 }
+      }
+      garmentCache.set(id, g ? { gpu: upload(g.mesh), fold: g.fold, box } : null)
     }
     return garmentCache.get(id) ?? null
   }
@@ -227,26 +249,31 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([200, 196, 190, 255]))
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
   const texCache = new Map<string, WebGLTexture>()
-  const getTexture = (src: string): WebGLTexture => {
-    const hit = texCache.get(src)
+  const getTexture = (src: string, single = false): WebGLTexture => {
+    const key = single ? `single:${src}` : src
+    const hit = texCache.get(key)
     if (hit) return hit
     const tex = gl.createTexture()!
-    texCache.set(src, tex)
+    texCache.set(key, tex)
     gl.bindTexture(gl.TEXTURE_2D, tex)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([200, 196, 190, 255]))
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
     const img = new Image()
     img.onload = () => {
       if (disposed) return
-      const c = document.createElement('canvas')
-      c.width = 256
-      c.height = 256
-      c.getContext('2d')?.drawImage(img, 0, 0, 256, 256)
+      // ลายเดียว: รูปอยู่กลาง ขอบเป็นสีพื้น แล้วยืดขอบ (clamp) แทนการปูซ้ำ
+      const c = single ? makePrintCanvas(img, 512) : document.createElement('canvas')
+      if (!single) {
+        c.width = 256
+        c.height = 256
+        c.getContext('2d')?.drawImage(img, 0, 0, 256, 256)
+      }
+      const wrap = single ? gl.CLAMP_TO_EDGE : gl.REPEAT
       gl.bindTexture(gl.TEXTURE_2D, tex)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c)
       gl.generateMipmap(gl.TEXTURE_2D)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
       dirty = true
     }
@@ -365,7 +392,11 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
       const g = getGarment(p.garmentId)
       if (!g) continue
       const c = p.config
-      gl.bindTexture(gl.TEXTURE_2D, getTexture(p.patternSrc))
+      const single = c.single ?? false
+      gl.bindTexture(gl.TEXTURE_2D, getTexture(p.patternSrc, single))
+      gl.uniform1i(U.single, single ? 1 : 0)
+      // ขนาดรูป ≈ 60% ของด้านที่สั้นกว่าของชิ้น × ขนาดลายที่ผู้ใช้ตั้ง
+      gl.uniform3f(U.print, g.box.cx, g.box.cy + g.box.h * 0.05, Math.min(g.box.w, g.box.h) * 0.6 * (c.scale || 1))
       const tint = c.tint ? hexToRgb(c.tint) : [1, 1, 1]
       gl.uniform3f(U.tint, tint[0], tint[1], tint[2])
       gl.uniform1f(U.tintOn, c.tint ? 1 : 0)
@@ -413,7 +444,7 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
       canvas.removeEventListener('pointerup', onUp)
       canvas.removeEventListener('pointercancel', onUp)
       canvas.removeEventListener('wheel', onWheel)
-      const all = [body, ...[...garmentCache.values()].filter((g): g is { gpu: Gpu; fold: number } => !!g).map((g) => g.gpu)]
+      const all = [body, ...[...garmentCache.values()].filter((g): g is { gpu: Gpu; fold: number; box: Box } => !!g).map((g) => g.gpu)]
       for (const g of all) {
         g.buffers.forEach((b) => gl.deleteBuffer(b))
         gl.deleteVertexArray(g.vao)

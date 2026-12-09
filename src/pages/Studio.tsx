@@ -98,6 +98,7 @@ function composeOptions(config: SlotConfig): ComposeOptions {
     tint: config.tint ?? null,
     rotation: config.rotation ?? 0,
     finish: config.finish ?? 'matte',
+    single: config.single ?? false,
   }
 }
 
@@ -193,16 +194,17 @@ function Studio() {
     setPresetName(null)
   }
 
-  function applyCustomPattern(slot: GarmentSlot, src: string, name: string, description: string) {
+  function applyCustomPattern(slot: GarmentSlot, src: string, name: string, description: string, single: boolean) {
     const customPattern: Pattern = { id: `custom-${slot}`, name, description, src }
     setCustomPatterns((prev) => ({ ...prev, [slot]: customPattern }))
-    updateSlot(slot, { patternId: customPattern.id })
+    // รูปที่อัปโหลด → เริ่มเป็น "ลายเดียว" / ลายที่วาดเอง → ปูซ้ำ (สลับได้ในหัวข้อจัดวางลาย)
+    updateSlot(slot, { patternId: customPattern.id, single })
   }
 
   function handleUpload(slot: GarmentSlot, file: File) {
     const reader = new FileReader()
     reader.onload = () => {
-      if (typeof reader.result === 'string') applyCustomPattern(slot, reader.result, 'ลายของคุณ', 'ลายผ้าที่อัปโหลดเอง')
+      if (typeof reader.result === 'string') applyCustomPattern(slot, reader.result, 'ลายของคุณ', 'ลายผ้าที่อัปโหลดเอง', true)
     }
     reader.readAsDataURL(file)
   }
@@ -434,7 +436,7 @@ function Studio() {
               <PatternPicker
                 options={patternsForSlot(activeSlot)}
                 selectedId={active.patternId}
-                onSelect={(id) => updateSlot(activeSlot, { patternId: id })}
+                onSelect={(id) => updateSlot(activeSlot, { patternId: id, single: id.startsWith('custom-') ? active.single : false })}
               />
               <div className="flex flex-wrap gap-2">
                 <label className="btn btn-secondary h-9 cursor-pointer px-4 text-xs">
@@ -460,7 +462,7 @@ function Studio() {
               {drawingSlot === activeSlot && (
                 <PatternCanvas
                   onSave={(dataUrl) => {
-                    applyCustomPattern(activeSlot, dataUrl, 'ลายที่วาดเอง', 'ลายผ้าที่วาดเองในสตูดิโอ')
+                    applyCustomPattern(activeSlot, dataUrl, 'ลายที่วาดเอง', 'ลายผ้าที่วาดเองในสตูดิโอ', false)
                     setDrawingSlot(null)
                   }}
                   onCancel={() => setDrawingSlot(null)}
@@ -502,6 +504,30 @@ function Studio() {
             </Section>
 
             <Section no="05" title="จัดวางลาย">
+              {/* ลายซ้ำทั้งผืน หรือ ลายเดียว (สกรีนรูปเดียวกลางชุด) */}
+              <div className="mb-4 flex flex-col gap-1 text-xs text-ink">
+                <span>รูปแบบลาย</span>
+                <div className="flex gap-1">
+                  {(
+                    [
+                      [false, 'ลายซ้ำทั้งผืน'],
+                      [true, 'ลายเดียว (สกรีนรูป)'],
+                    ] as const
+                  ).map(([single, label]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      aria-pressed={(active.single ?? false) === single}
+                      onClick={() => updateSlot(activeSlot, { single })}
+                      className={`h-8 flex-1 text-[11px] transition-colors ${
+                        (active.single ?? false) === single ? 'bg-ink text-white' : 'bg-white/60 text-ink hover:bg-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="flex flex-col gap-1 text-xs text-ink">
                   <span>ขนาดลาย ({active.scale.toFixed(1)}x)</span>

@@ -1,6 +1,7 @@
 import { findPattern } from '../data/patterns'
 import type { GarmentSlot } from '../data/garments'
 import type { CustomPatterns, OutfitConfigs } from '../store/useOutfit'
+import { makePrintCanvas, printBackground } from './print'
 
 // ผืนผ้าสี่เหลี่ยม (ลาย + สี + เนื้อผ้า) ที่ต่อกันได้ไร้รอย ใช้ "ย้อม" เสื้อจริงในกล้อง
 // สร้างเป็นตาราง 8×8 ช่องลาย → เอาไปปูซ้ำ (repeat) ต่อได้พอดี
@@ -17,7 +18,12 @@ function loadImage(src: string) {
   })
 }
 
-export type Fabric = { canvas: HTMLCanvasElement; rotation: number }
+export type Fabric = {
+  canvas: HTMLCanvasElement
+  rotation: number
+  // ลายเดียว: วางรูปครั้งเดียวกลางลำตัว (scale = ขนาด, bg = สีพื้นผ้ารอบรูป)
+  single?: { scale: number; bg: string }
+}
 
 export async function buildFabric(
   outfit: OutfitConfigs,
@@ -30,18 +36,25 @@ export async function buildFabric(
   const pattern = c && c.id === config.patternId ? c : findPattern(config.patternId)
   const img = await loadImage(pattern.src)
 
+  const tone = `hue-rotate(${config.hue || 0}deg) saturate(${config.saturation ?? 100}%)`
+  const single = config.single ?? false
   const tile = Math.max(8, Math.round(TILE * (config.scale || 1)))
-  const size = tile * COUNT
-  const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
+  // ลายเดียว = ผืนจัตุรัสมีรูปเดียวตรงกลาง / ลายซ้ำ = ตาราง 8×8 ช่อง
+  const canvas = single ? makePrintCanvas(img, 512, tone) : document.createElement('canvas')
+  const size = single ? canvas.width : tile * COUNT
+  if (!single) {
+    canvas.width = size
+    canvas.height = size
+  }
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
 
   // 1) ปูลาย + ปรับโทน (hue/saturation)
-  ctx.filter = `hue-rotate(${config.hue || 0}deg) saturate(${config.saturation ?? 100}%)`
-  for (let y = 0; y < COUNT; y++) for (let x = 0; x < COUNT; x++) ctx.drawImage(img, x * tile, y * tile, tile, tile)
-  ctx.filter = 'none'
+  if (!single) {
+    ctx.filter = tone
+    for (let y = 0; y < COUNT; y++) for (let x = 0; x < COUNT; x++) ctx.drawImage(img, x * tile, y * tile, tile, tile)
+    ctx.filter = 'none'
+  }
 
   // 2) ย้อมสีผ้าจริง (เหมือนในสตูดิโอ)
   const tint = config.tint
@@ -84,5 +97,9 @@ export async function buildFabric(
     }
   }
   ctx.globalCompositeOperation = 'source-over'
-  return { canvas, rotation: config.rotation ?? 0 }
+  return {
+    canvas,
+    rotation: config.rotation ?? 0,
+    single: single ? { scale: config.scale || 1, bg: printBackground(canvas) } : undefined,
+  }
 }

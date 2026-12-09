@@ -187,6 +187,7 @@ function TryOn() {
             tint: config.tint ?? null,
             rotation: config.rotation ?? 0,
             finish: config.finish ?? 'matte',
+            single: config.single ?? false,
           })
           next.push({ garment, image, smooth: createSmoother(0.4), info: measureMask(image) })
         } catch (err) {
@@ -702,7 +703,7 @@ function TryOn() {
           return
         }
         updateHint('')
-        paintRecolor({ src: video, w: lw, h: lh, mask: buf.cloth, top, bottom, lm, gapY, buf: liveBuf })
+        paintRecolor({ src: video, w: lw, h: lh, mask: buf.cloth, top, bottom, lm, gapY, buf: liveBuf, mirror })
         ctx.drawImage(liveBuf.lit, 0, 0, W, H)
         litReady = true
         ctx.restore()

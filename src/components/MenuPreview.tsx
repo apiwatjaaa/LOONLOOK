@@ -43,6 +43,7 @@ export function useOutfitPreview(): MannequinItem[] {
           tint: config.tint ?? null,
           rotation: config.rotation ?? 0,
           finish: config.finish ?? 'matte',
+          single: config.single ?? false,
         }).catch(() => null)
         return { slot, bitmap, garmentId: garment.id }
       }),
