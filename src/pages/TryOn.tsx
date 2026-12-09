@@ -187,7 +187,7 @@ function TryOn() {
             tint: config.tint ?? null,
             rotation: config.rotation ?? 0,
             finish: config.finish ?? 'matte',
-            single: config.single ?? false,
+            layout: config.layout ?? 'repeat',
           })
           next.push({ garment, image, smooth: createSmoother(0.4), info: measureMask(image) })
         } catch (err) {

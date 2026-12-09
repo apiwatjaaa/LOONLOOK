@@ -4,6 +4,9 @@ import type { Pattern } from '../data/patterns'
 
 export type Finish = 'matte' | 'satin' | 'denim' | 'knit'
 
+// วิธีใช้รูปลาย: ปูซ้ำทั้งผืน / ลายเดียวกลางชุด (สกรีน) / ใช้รูปเสื้อทั้งตัว (เช่น รูปเสื้อบอล)
+export type PatternLayout = 'repeat' | 'single' | 'shirt'
+
 export type SlotConfig = {
   garmentId: string
   patternId: string
@@ -15,7 +18,7 @@ export type SlotConfig = {
   rotation?: number // องศาหมุนลาย
   finish?: Finish // เนื้อผ้า
   enabled?: boolean // false = ไม่ใส่ชิ้นนี้
-  single?: boolean // true = ลายเดียว (สกรีนรูปเดียวกลางชุด) / false = ลายซ้ำทั้งผืน
+  layout?: PatternLayout // ไม่ใส่ = ลายซ้ำทั้งผืน
 }
 
 export type OutfitConfigs = Partial<Record<GarmentSlot, SlotConfig>>

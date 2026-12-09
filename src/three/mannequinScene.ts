@@ -1,5 +1,6 @@
 import { makePrintCanvas } from '../lib/print'
-import type { SlotConfig } from '../store/useOutfit'
+import { getShirtCut, shirtOnSquare } from '../lib/shirtCut'
+import type { PatternLayout, SlotConfig } from '../store/useOutfit'
 import { buildGarment, buildMannequin, type Mesh } from './geometry'
 
 /**
@@ -249,8 +250,9 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([200, 196, 190, 255]))
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
   const texCache = new Map<string, WebGLTexture>()
-  const getTexture = (src: string, single = false): WebGLTexture => {
-    const key = single ? `single:${src}` : src
+  const getTexture = (src: string, layout: PatternLayout = 'repeat'): WebGLTexture => {
+    const single = layout !== 'repeat'
+    const key = `${layout}:${src}`
     const hit = texCache.get(key)
     if (hit) return hit
     const tex = gl.createTexture()!
@@ -262,6 +264,22 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
     img.onload = () => {
       if (disposed) return
       // ลายเดียว: รูปอยู่กลาง ขอบเป็นสีพื้น แล้วยืดขอบ (clamp) แทนการปูซ้ำ
+      if (layout === 'shirt') {
+        // รูปเสื้อทั้งตัว: ตัดตัวเสื้อออกมาก่อน แล้ววางบนพื้นสีเสื้อ
+        getShirtCut(src)
+          .then((cut) => {
+            if (disposed) return
+            gl.bindTexture(gl.TEXTURE_2D, tex)
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, shirtOnSquare(cut))
+            gl.generateMipmap(gl.TEXTURE_2D)
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+            dirty = true
+          })
+          .catch(() => {})
+        return
+      }
       const c = single ? makePrintCanvas(img, 512) : document.createElement('canvas')
       if (!single) {
         c.width = 256
@@ -392,11 +410,12 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
       const g = getGarment(p.garmentId)
       if (!g) continue
       const c = p.config
-      const single = c.single ?? false
-      gl.bindTexture(gl.TEXTURE_2D, getTexture(p.patternSrc, single))
-      gl.uniform1i(U.single, single ? 1 : 0)
-      // ขนาดรูป ≈ 60% ของด้านที่สั้นกว่าของชิ้น × ขนาดลายที่ผู้ใช้ตั้ง
-      gl.uniform3f(U.print, g.box.cx, g.box.cy + g.box.h * 0.05, Math.min(g.box.w, g.box.h) * 0.6 * (c.scale || 1))
+      const layout = c.layout ?? 'repeat'
+      gl.bindTexture(gl.TEXTURE_2D, getTexture(p.patternSrc, layout))
+      gl.uniform1i(U.single, layout === 'repeat' ? 0 : 1)
+      // ลายเดียว ≈ 60% ของด้านที่สั้นกว่าของชิ้น / รูปเสื้อทั้งตัว ≈ เต็มความสูงชิ้น
+      const side = layout === 'shirt' ? g.box.h * 1.05 : Math.min(g.box.w, g.box.h) * 0.6
+      gl.uniform3f(U.print, g.box.cx, g.box.cy + g.box.h * (layout === 'shirt' ? 0 : 0.05), side * (c.scale || 1))
       const tint = c.tint ? hexToRgb(c.tint) : [1, 1, 1]
       gl.uniform3f(U.tint, tint[0], tint[1], tint[2])
       gl.uniform1f(U.tintOn, c.tint ? 1 : 0)

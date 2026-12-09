@@ -16,7 +16,7 @@ import type { Pattern } from '../data/patterns'
 import { findPattern, patterns, SOLID_PATTERN } from '../data/patterns'
 import { composeGarment, type ComposeOptions } from '../design/composeGarment'
 import { readSavedOutfits, saveOutfit } from '../lib/savedOutfits'
-import type { Finish, SlotConfig } from '../store/useOutfit'
+import type { Finish, PatternLayout, SlotConfig } from '../store/useOutfit'
 import { useOutfitStore } from '../store/useOutfit'
 
 type Outfit = Partial<Record<GarmentSlot, SlotConfig>>
@@ -98,7 +98,7 @@ function composeOptions(config: SlotConfig): ComposeOptions {
     tint: config.tint ?? null,
     rotation: config.rotation ?? 0,
     finish: config.finish ?? 'matte',
-    single: config.single ?? false,
+    layout: config.layout ?? 'repeat',
   }
 }
 
@@ -194,17 +194,17 @@ function Studio() {
     setPresetName(null)
   }
 
-  function applyCustomPattern(slot: GarmentSlot, src: string, name: string, description: string, single: boolean) {
+  function applyCustomPattern(slot: GarmentSlot, src: string, name: string, description: string, layout: PatternLayout) {
     const customPattern: Pattern = { id: `custom-${slot}`, name, description, src }
     setCustomPatterns((prev) => ({ ...prev, [slot]: customPattern }))
-    // รูปที่อัปโหลด → เริ่มเป็น "ลายเดียว" / ลายที่วาดเอง → ปูซ้ำ (สลับได้ในหัวข้อจัดวางลาย)
-    updateSlot(slot, { patternId: customPattern.id, single })
+    // รูปที่อัปโหลด → เริ่มเป็น "ใช้รูปเสื้อทั้งตัว" / ลายที่วาดเอง → ปูซ้ำ (สลับได้ในหัวข้อจัดวางลาย)
+    updateSlot(slot, { patternId: customPattern.id, layout })
   }
 
   function handleUpload(slot: GarmentSlot, file: File) {
     const reader = new FileReader()
     reader.onload = () => {
-      if (typeof reader.result === 'string') applyCustomPattern(slot, reader.result, 'ลายของคุณ', 'ลายผ้าที่อัปโหลดเอง', true)
+      if (typeof reader.result === 'string') applyCustomPattern(slot, reader.result, 'ลายของคุณ', 'ลายผ้าที่อัปโหลดเอง', 'shirt')
     }
     reader.readAsDataURL(file)
   }
@@ -436,7 +436,7 @@ function Studio() {
               <PatternPicker
                 options={patternsForSlot(activeSlot)}
                 selectedId={active.patternId}
-                onSelect={(id) => updateSlot(activeSlot, { patternId: id, single: id.startsWith('custom-') ? active.single : false })}
+                onSelect={(id) => updateSlot(activeSlot, { patternId: id, layout: id.startsWith('custom-') ? active.layout : 'repeat' })}
               />
               <div className="flex flex-wrap gap-2">
                 <label className="btn btn-secondary h-9 cursor-pointer px-4 text-xs">
@@ -462,7 +462,7 @@ function Studio() {
               {drawingSlot === activeSlot && (
                 <PatternCanvas
                   onSave={(dataUrl) => {
-                    applyCustomPattern(activeSlot, dataUrl, 'ลายที่วาดเอง', 'ลายผ้าที่วาดเองในสตูดิโอ', false)
+                    applyCustomPattern(activeSlot, dataUrl, 'ลายที่วาดเอง', 'ลายผ้าที่วาดเองในสตูดิโอ', 'repeat')
                     setDrawingSlot(null)
                   }}
                   onCancel={() => setDrawingSlot(null)}
@@ -510,17 +510,18 @@ function Studio() {
                 <div className="flex gap-1">
                   {(
                     [
-                      [false, 'ลายซ้ำทั้งผืน'],
-                      [true, 'ลายเดียว (สกรีนรูป)'],
+                      ['repeat', 'ลายซ้ำทั้งผืน'],
+                      ['single', 'ลายเดียว (สกรีน)'],
+                      ['shirt', 'ใช้รูปเสื้อทั้งตัว'],
                     ] as const
-                  ).map(([single, label]) => (
+                  ).map(([layout, label]) => (
                     <button
                       key={label}
                       type="button"
-                      aria-pressed={(active.single ?? false) === single}
-                      onClick={() => updateSlot(activeSlot, { single })}
+                      aria-pressed={(active.layout ?? 'repeat') === layout}
+                      onClick={() => updateSlot(activeSlot, { layout })}
                       className={`h-8 flex-1 text-[11px] transition-colors ${
-                        (active.single ?? false) === single ? 'bg-ink text-white' : 'bg-white/60 text-ink hover:bg-white'
+                        (active.layout ?? 'repeat') === layout ? 'bg-ink text-white' : 'bg-white/60 text-ink hover:bg-white'
                       }`}
                     >
                       {label}

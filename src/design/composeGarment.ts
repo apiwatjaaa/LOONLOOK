@@ -1,4 +1,5 @@
-import type { Finish } from '../store/useOutfit'
+import type { Finish, PatternLayout } from '../store/useOutfit'
+import { getShirtCut } from '../lib/shirtCut'
 import { printBackground } from '../lib/print'
 
 export type ComposeOptions = {
@@ -8,7 +9,7 @@ export type ComposeOptions = {
   tint?: string | null // สีผ้าจริง (hex) ย้อมทับลายแบบโหมด color
   rotation?: number // องศาหมุนลาย
   finish?: Finish // เนื้อผ้า: ด้าน / ซาติน / ยีนส์ / ไหมพรม
-  single?: boolean // ลายเดียว (สกรีนรูปเดียวกลางชุด) แทนการปูซ้ำ
+  layout?: PatternLayout // ลายซ้ำ / ลายเดียว / รูปเสื้อทั้งตัว
 }
 
 const imageCache = new Map<string, Promise<HTMLImageElement>>()
@@ -119,7 +120,9 @@ async function buildCanvas(
   shadingSrc: string,
   options: ComposeOptions = {},
 ): Promise<HTMLCanvasElement> {
-  const { hue = 0, saturation = 100, scale = 1, tint = null, rotation = 0, finish = 'matte', single = false } = options
+  const { hue = 0, saturation = 100, scale = 1, tint = null, rotation = 0, finish = 'matte', layout = 'repeat' } = options
+  const single = layout === 'single'
+  const shirt = layout === 'shirt'
 
   const [maskImg, patternImg, shadingImg] = await Promise.all([
     loadImage(maskSrc),
@@ -168,7 +171,20 @@ async function buildCanvas(
     ctx.filter = 'none'
   }
 
-  const pattern = single ? null : ctx.createPattern(tileCanvas, 'repeat')
+  if (shirt) {
+    // รูปเสื้อทั้งตัว: พื้นสีเสื้อ + รูปเสื้อที่ตัดแล้ว ยืดให้เต็มทรง (ไม่ย้อมสีทับ ให้เหมือนเสื้อจริง)
+    const cut = await getShirtCut(patternSrc)
+    ctx.globalCompositeOperation = 'source-in'
+    ctx.fillStyle = cut.bg
+    ctx.fillRect(0, 0, width, height)
+    ctx.globalCompositeOperation = 'source-atop'
+    const k = Math.min((width * 0.98 * scale) / cut.canvas.width, (height * scale) / cut.canvas.height)
+    const pw = cut.canvas.width * k
+    const ph = cut.canvas.height * k
+    ctx.drawImage(cut.canvas, (width - pw) / 2, height * 0.01, pw, ph)
+  }
+
+  const pattern = single || shirt ? null : ctx.createPattern(tileCanvas, 'repeat')
   if (pattern) {
     if (rotation) pattern.setTransform(new DOMMatrix().rotate(rotation))
     ctx.globalCompositeOperation = 'source-in'
@@ -180,7 +196,7 @@ async function buildCanvas(
   }
 
   // 4. ย้อมสีผ้าจริง (เก็บความสว่างของลาย เปลี่ยนโทนเป็นสีที่เลือก)
-  if (tint) {
+  if (tint && !shirt) {
     ctx.globalCompositeOperation = 'color'
     ctx.fillStyle = tint
     ctx.fillRect(0, 0, width, height)

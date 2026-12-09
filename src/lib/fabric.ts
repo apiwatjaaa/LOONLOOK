@@ -2,6 +2,7 @@ import { findPattern } from '../data/patterns'
 import type { GarmentSlot } from '../data/garments'
 import type { CustomPatterns, OutfitConfigs } from '../store/useOutfit'
 import { makePrintCanvas, printBackground } from './print'
+import { getShirtCut, type ShirtCut } from './shirtCut'
 
 // ผืนผ้าสี่เหลี่ยม (ลาย + สี + เนื้อผ้า) ที่ต่อกันได้ไร้รอย ใช้ "ย้อม" เสื้อจริงในกล้อง
 // สร้างเป็นตาราง 8×8 ช่องลาย → เอาไปปูซ้ำ (repeat) ต่อได้พอดี
@@ -23,6 +24,8 @@ export type Fabric = {
   rotation: number
   // ลายเดียว: วางรูปครั้งเดียวกลางลำตัว (scale = ขนาด, bg = สีพื้นผ้ารอบรูป)
   single?: { scale: number; bg: string }
+  // รูปเสื้อทั้งตัว: วางให้ลำตัวเสื้อกว้างเท่าไหล่คน
+  shirt?: { cut: ShirtCut; scale: number }
 }
 
 export async function buildFabric(
@@ -36,8 +39,13 @@ export async function buildFabric(
   const pattern = c && c.id === config.patternId ? c : findPattern(config.patternId)
   const img = await loadImage(pattern.src)
 
+  if (config.layout === 'shirt') {
+    const cut = await getShirtCut(pattern.src)
+    return { canvas: cut.canvas, rotation: config.rotation ?? 0, shirt: { cut, scale: config.scale || 1 } }
+  }
+
   const tone = `hue-rotate(${config.hue || 0}deg) saturate(${config.saturation ?? 100}%)`
-  const single = config.single ?? false
+  const single = config.layout === 'single'
   const tile = Math.max(8, Math.round(TILE * (config.scale || 1)))
   // ลายเดียว = ผืนจัตุรัสมีรูปเดียวตรงกลาง / ลายซ้ำ = ตาราง 8×8 ช่อง
   const canvas = single ? makePrintCanvas(img, 512, tone) : document.createElement('canvas')

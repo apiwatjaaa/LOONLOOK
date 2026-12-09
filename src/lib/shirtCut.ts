@@ -1,0 +1,194 @@
+import { FilesetResolver, ImageSegmenter } from '@mediapipe/tasks-vision'
+import { CLOTHES } from './clothesSegmenter'
+
+// "ใช้รูปเสื้อทั้งตัว": ตัดเฉพาะตัวเสื้อออกจากรูปที่อัปโหลด (เช่น รูปเสื้อบอล)
+// แล้ววัดขนาดลำตัวเสื้อ เพื่อเอาไปวางให้พอดีไหล่คนในกล้อง
+//
+// วิธีตัด: 1) ให้ AI แยกเสื้อผ้า (ใช้ได้ดีกับรูปคนใส่เสื้อ)
+//          2) ถ้า AI หาไม่เจอ (เช่น รูปเสื้อวางพื้น) → ลบพื้นหลังด้วยสีมุมรูป
+
+export type ShirtCut = {
+  canvas: HTMLCanvasElement // รูปเสื้อที่ตัดแล้ว (ครอปพอดีตัวเสื้อ พื้นโปร่งใส)
+  bg: string // สีหลักของเสื้อ ใช้เติมส่วนที่รูปไม่ครอบคลุม
+  torsoW: number // ความกว้างลำตัวเสื้อ (พิกเซลใน canvas) ช่วงใต้แขน
+  cx: number // แกนกลางลำตัวเสื้อ (พิกเซลใน canvas)
+}
+
+const MAX = 512
+
+const MODEL_LOCAL = '/mediapipe/selfie_multiclass_256x256.tflite'
+const MODEL_REMOTE =
+  'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite'
+
+let segPromise: Promise<ImageSegmenter> | null = null
+function getImageSegmenter() {
+  if (!segPromise) {
+    // แยกตัวจากของหน้ากล้อง (โหมด IMAGE ใช้กับรูปนิ่ง ไม่ต้องมีเวลาเฟรม)
+    const make = (path: string) =>
+      FilesetResolver.forVisionTasks('/mediapipe/wasm').then((fileset) =>
+        ImageSegmenter.createFromOptions(fileset, {
+          baseOptions: { modelAssetPath: path, delegate: 'CPU' },
+          runningMode: 'IMAGE',
+          outputConfidenceMasks: true,
+          outputCategoryMask: false,
+        }),
+      )
+    segPromise = make(MODEL_LOCAL).catch(() => make(MODEL_REMOTE))
+    segPromise.catch(() => {
+      segPromise = null
+    })
+  }
+  return segPromise
+}
+
+function loadImage(src: string) {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error('โหลดรูปเสื้อไม่สำเร็จ'))
+    img.src = src
+  })
+}
+
+/** ค่าความเป็นเสื้อผ้า 0–1 ต่อพิกเซล จาก AI (null = ใช้ไม่ได้) */
+async function aiAlpha(canvas: HTMLCanvasElement): Promise<Float32Array | null> {
+  try {
+    const seg = await getImageSegmenter()
+    const res = seg.segment(canvas)
+    const m = res.confidenceMasks?.[CLOTHES]
+    if (!m || m.width !== canvas.width || m.height !== canvas.height) {
+      res.close()
+      return null
+    }
+    const values = new Float32Array(m.getAsFloat32Array())
+    res.close()
+    return values
+  } catch {
+    return null
+  }
+}
+
+/** ลบพื้นหลังด้วยสีมุมรูป: ยิ่งต่างจากสีพื้นหลังมาก ยิ่งทึบ */
+function colorAlpha(d: Uint8ClampedArray, w: number, h: number): Float32Array {
+  const at = (x: number, y: number) => (y * w + x) * 4
+  const corners = [at(1, 1), at(w - 2, 1), at(1, h - 2), at(w - 2, h - 2)]
+  const bg = [0, 1, 2].map((c) => corners.reduce((s, i) => s + d[i + c], 0) / 4)
+  const out = new Float32Array(w * h)
+  for (let i = 0; i < w * h; i++) {
+    const j = i * 4
+    const dist = Math.hypot(d[j] - bg[0], d[j + 1] - bg[1], d[j + 2] - bg[2])
+    out[i] = Math.min(1, Math.max(0, (dist - 28) / 40)) * (d[j + 3] / 255)
+  }
+  return out
+}
+
+const cache = new Map<string, Promise<ShirtCut>>()
+
+export function getShirtCut(src: string): Promise<ShirtCut> {
+  let p = cache.get(src)
+  if (!p) {
+    p = cutShirt(src)
+    p.catch(() => cache.delete(src))
+    cache.set(src, p)
+  }
+  return p
+}
+
+async function cutShirt(src: string): Promise<ShirtCut> {
+  const img = await loadImage(src)
+  const k = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight))
+  const w = Math.max(1, Math.round(img.naturalWidth * k))
+  const h = Math.max(1, Math.round(img.naturalHeight * k))
+  const work = document.createElement('canvas')
+  work.width = w
+  work.height = h
+  const wx = work.getContext('2d', { willReadFrequently: true })
+  if (!wx) throw new Error('canvas')
+  wx.drawImage(img, 0, 0, w, h)
+  const data = wx.getImageData(0, 0, w, h)
+  const d = data.data
+
+  // 1) หาว่าพิกเซลไหนเป็นเสื้อ
+  let alpha = await aiAlpha(work)
+  const coverage = (a: Float32Array) => a.reduce((s, v) => s + (v > 0.5 ? 1 : 0), 0) / a.length
+  if (alpha) {
+    // ขยายช่วงให้ขอบคม
+    for (let i = 0; i < alpha.length; i++) alpha[i] = Math.min(1, Math.max(0, (alpha[i] - 0.35) / 0.3))
+  }
+  if (!alpha || coverage(alpha) < 0.05) alpha = colorAlpha(d, w, h)
+
+  // 2) กรอบตัวเสื้อ
+  let x0 = w, x1 = -1, y0 = h, y1 = -1
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (alpha[y * w + x] > 0.5) {
+        if (x < x0) x0 = x
+        if (x > x1) x1 = x
+        if (y < y0) y0 = y
+        if (y > y1) y1 = y
+      }
+  if (x1 < 0) {
+    // หาไม่เจอเลย → ใช้ทั้งรูป
+    x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1
+    alpha.fill(1)
+  }
+
+  // 3) ใส่ความโปร่งใสลงในรูป
+  for (let i = 0; i < w * h; i++) d[i * 4 + 3] = Math.round(d[i * 4 + 3] * alpha[i])
+  wx.putImageData(data, 0, 0)
+
+  // 4) วัดความกว้างลำตัว: ช่วง 45–70% ของความสูงเสื้อ (ใต้แขนเสื้อ) ใช้ค่ากลาง (median)
+  const bh = y1 - y0 + 1
+  const widths: number[] = []
+  const centers: number[] = []
+  for (let y = Math.round(y0 + bh * 0.45); y <= Math.round(y0 + bh * 0.7); y++) {
+    let l = -1, r = -1
+    for (let x = x0; x <= x1; x++) if (alpha[y * w + x] > 0.5) { l = x; break }
+    for (let x = x1; x >= x0; x--) if (alpha[y * w + x] > 0.5) { r = x; break }
+    if (l >= 0 && r > l) {
+      widths.push(r - l)
+      centers.push((l + r) / 2)
+    }
+  }
+  const median = (a: number[], fallback: number) => {
+    if (!a.length) return fallback
+    const s = [...a].sort((p, q) => p - q)
+    return s[Math.floor(s.length / 2)]
+  }
+  const torsoW = Math.max(8, median(widths, (x1 - x0) * 0.7))
+  const cx = median(centers, (x0 + x1) / 2) - x0
+
+  // 5) สีหลักของเสื้อ: ค่ากลางของสีแต่ละช่อง (R,G,B) ในตัวเสื้อ
+  const rs: number[] = [], gs: number[] = [], bs: number[] = []
+  for (let y = y0; y <= y1; y += 2)
+    for (let x = x0; x <= x1; x += 2) {
+      const i = y * w + x
+      if (alpha[i] > 0.8) {
+        rs.push(d[i * 4]); gs.push(d[i * 4 + 1]); bs.push(d[i * 4 + 2])
+      }
+    }
+  const bg = `rgb(${median(rs, 200)},${median(gs, 200)},${median(bs, 200)})`
+
+  // 6) ครอปให้เหลือเฉพาะตัวเสื้อ
+  const canvas = document.createElement('canvas')
+  canvas.width = x1 - x0 + 1
+  canvas.height = bh
+  canvas.getContext('2d')?.drawImage(work, x0, y0, canvas.width, bh, 0, 0, canvas.width, bh)
+  return { canvas, bg, torsoW, cx }
+}
+
+/** รูปเสื้อวางบนพื้นสีเสื้อ ในผืนจัตุรัส (ใช้กับหุ่น 3 มิติ/พรีวิว) */
+export function shirtOnSquare(cut: ShirtCut, size = 512): HTMLCanvasElement {
+  const c = document.createElement('canvas')
+  c.width = size
+  c.height = size
+  const x = c.getContext('2d')
+  if (!x) return c
+  x.fillStyle = cut.bg
+  x.fillRect(0, 0, size, size)
+  const k = Math.min(size / cut.canvas.width, size / cut.canvas.height)
+  const w = cut.canvas.width * k
+  const h = cut.canvas.height * k
+  x.drawImage(cut.canvas, (size - w) / 2, (size - h) / 2, w, h)
+  return c
+}
