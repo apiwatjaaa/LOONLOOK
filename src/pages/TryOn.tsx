@@ -888,8 +888,10 @@ function TryOn() {
       )}
 
       {phase !== 'intro' && (
-        // กล้องเต็มจอ (สูงเท่าจอลบแถบเมนูบน)
-        <div className="relative h-[calc(100svh-3.5rem)] w-full overflow-hidden bg-night">
+        // มือถือ: กล้องเต็มจอ (สูงเท่าจอลบแถบเมนูบน)
+        // คอม (md ขึ้นไป): กรอบ 4:3 ขนาดพอดีจอ อยู่กลางพื้นดำ ไม่ใหญ่ล้นจอ
+        <div className="bg-night md:flex md:flex-1 md:items-center md:justify-center md:py-6">
+        <div className="relative h-[calc(100svh-3.5rem)] w-full overflow-hidden bg-night md:aspect-[4/3] md:h-auto md:w-[min(100%-3rem,calc((100svh-6.5rem)*4/3),960px)] md:rounded-2xl md:shadow-[0_30px_80px_-30px_rgba(0,0,0,0.9)]">
           <video ref={videoRef} className="hidden" playsInline muted />
           <canvas ref={canvasRef} className="absolute inset-0 h-full w-full object-cover" />
 
@@ -1117,6 +1119,7 @@ function TryOn() {
               </div>
             </div>
           )}
+        </div>
         </div>
       )}
     </div>
