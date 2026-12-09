@@ -167,17 +167,39 @@ async function cutShirt(src: string): Promise<ShirtCut> {
         rs.push(d[i * 4]); gs.push(d[i * 4 + 1]); bs.push(d[i * 4 + 2])
       }
     }
-  const bg = `rgb(${median(rs, 200)},${median(gs, 200)},${median(bs, 200)})`
+  const main = [median(rs, 200), median(gs, 200), median(bs, 200)]
+  const bg = `rgb(${main[0]},${main[1]},${main[2]})`
+
+  // 5.1) ตัดชายล่างที่ไม่ใช่เสื้อ (เช่น กางเกงยีนส์ติดมาในรูป):
+  // ไล่จากล่างขึ้นบน แถวไหนมีสีเสื้อหลักน้อยกว่า 25% → ไม่ใช่ตัวเสื้อ ตัดทิ้ง
+  const nearMain = (i: number) =>
+    Math.hypot(d[i * 4] - main[0], d[i * 4 + 1] - main[1], d[i * 4 + 2] - main[2]) < 70
+  for (let y = y1; y > y0 + bh * 0.6; y--) {
+    let total = 0, hit = 0
+    for (let x = x0; x <= x1; x++) {
+      const i = y * w + x
+      if (alpha[i] > 0.5) {
+        total++
+        if (nearMain(i)) hit++
+      }
+    }
+    if (total > 0 && hit / total >= 0.25) break
+    y1 = y - 1
+  }
+  const cutH = y1 - y0 + 1
 
   // 6) ครอปให้เหลือเฉพาะตัวเสื้อ
   const canvas = document.createElement('canvas')
   canvas.width = x1 - x0 + 1
-  canvas.height = bh
-  canvas.getContext('2d')?.drawImage(work, x0, y0, canvas.width, bh, 0, 0, canvas.width, bh)
+  canvas.height = cutH
+  canvas.getContext('2d')?.drawImage(work, x0, y0, canvas.width, cutH, 0, 0, canvas.width, cutH)
   return { canvas, bg, torsoW, cx }
 }
 
-/** รูปเสื้อวางบนพื้นสีเสื้อ ในผืนจัตุรัส (ใช้กับหุ่น 3 มิติ/พรีวิว) */
+/**
+ * รูปเสื้อวางบนพื้นสีเสื้อ ในผืนจัตุรัส (ใช้กับหุ่น 3 มิติ)
+ * วางชิดขอบบน (คอเสื้อ) และกลางแนวนอน
+ */
 export function shirtOnSquare(cut: ShirtCut, size = 512): HTMLCanvasElement {
   const c = document.createElement('canvas')
   c.width = size
@@ -189,6 +211,6 @@ export function shirtOnSquare(cut: ShirtCut, size = 512): HTMLCanvasElement {
   const k = Math.min(size / cut.canvas.width, size / cut.canvas.height)
   const w = cut.canvas.width * k
   const h = cut.canvas.height * k
-  x.drawImage(cut.canvas, (size - w) / 2, (size - h) / 2, w, h)
+  x.drawImage(cut.canvas, (size - w) / 2, 0, w, h)
   return c
 }

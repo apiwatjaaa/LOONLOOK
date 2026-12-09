@@ -91,6 +91,12 @@ void main() {
       uv = vec2(uv.x + 0.5, 0.5 - uv.y);
     }
     vec3 t = texture(uTex, uv).rgb;
+    if (uSingle == 1) {
+      // ด้านหลัง/ด้านข้าง = สีพื้นเสื้อ (มุมรูปเป็นสีพื้นเสมอ) ไม่ฉายรูปทะลุไปข้างหลัง
+      vec3 plain = texture(uTex, vec2(0.002)).rgb;
+      float front = smoothstep(-0.05, 0.3, -normalize(vNrm).z); // ด้านหน้าหุ่นหันไปทาง -z
+      t = mix(plain, t, front);
+    }
     t = hueRotate(t, uHue);
     float l = dot(t, vec3(0.299, 0.587, 0.114));
     t = mix(vec3(l), t, uSat);
@@ -250,6 +256,8 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([200, 196, 190, 255]))
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
   const texCache = new Map<string, WebGLTexture>()
+  // สัดส่วนรูปเสื้อ (กว้าง/สูง) ของโหมดรูปเสื้อทั้งตัว ใช้คำนวณขนาดบนหุ่น
+  const shirtAspect = new Map<string, number>()
   const getTexture = (src: string, layout: PatternLayout = 'repeat'): WebGLTexture => {
     const single = layout !== 'repeat'
     const key = `${layout}:${src}`
@@ -269,6 +277,7 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
         getShirtCut(src)
           .then((cut) => {
             if (disposed) return
+            shirtAspect.set(src, cut.canvas.width / cut.canvas.height)
             gl.bindTexture(gl.TEXTURE_2D, tex)
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, shirtOnSquare(cut))
             gl.generateMipmap(gl.TEXTURE_2D)
@@ -413,17 +422,28 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
       const layout = c.layout ?? 'repeat'
       gl.bindTexture(gl.TEXTURE_2D, getTexture(p.patternSrc, layout))
       gl.uniform1i(U.single, layout === 'repeat' ? 0 : 1)
-      // ลายเดียว ≈ 60% ของด้านที่สั้นกว่าของชิ้น / รูปเสื้อทั้งตัว ≈ เต็มความสูงชิ้น
-      const side = layout === 'shirt' ? g.box.h * 1.05 : Math.min(g.box.w, g.box.h) * 0.6
-      gl.uniform3f(U.print, g.box.cx, g.box.cy + g.box.h * (layout === 'shirt' ? 0 : 0.05), side * (c.scale || 1))
-      const tint = c.tint ? hexToRgb(c.tint) : [1, 1, 1]
+      const scale = c.scale || 1
+      const shirt = layout === 'shirt'
+      if (shirt) {
+        // รูปเสื้อทั้งตัว: ความกว้างรูป (รวมแขนเสื้อ) = ความกว้างเสื้อบนหุ่น, คอเสื้อชิดขอบบนของชิ้น
+        const aspect = shirtAspect.get(p.patternSrc) ?? 0.75
+        const imgW = g.box.w * 0.92 * scale
+        const side = Math.max(imgW, imgW / aspect) // ด้านของผืนจัตุรัสที่รูปวางอยู่
+        const top = g.box.cy + g.box.h / 2 + g.box.h * 0.04
+        gl.uniform3f(U.print, g.box.cx, top - side / 2, side)
+      } else {
+        // ลายเดียว ≈ 60% ของด้านที่สั้นกว่าของชิ้น
+        gl.uniform3f(U.print, g.box.cx, g.box.cy + g.box.h * 0.05, Math.min(g.box.w, g.box.h) * 0.6 * scale)
+      }
+      // รูปเสื้อทั้งตัว = ใช้สีและผ้าตามรูปจริง ไม่ย้อมสี/ไม่ใส่ลายถักทับ
+      const tint = c.tint && !shirt ? hexToRgb(c.tint) : [1, 1, 1]
       gl.uniform3f(U.tint, tint[0], tint[1], tint[2])
-      gl.uniform1f(U.tintOn, c.tint ? 1 : 0)
-      gl.uniform1f(U.hue, ((c.hue ?? 0) * Math.PI) / 180)
-      gl.uniform1f(U.sat, (c.saturation ?? 100) / 100)
+      gl.uniform1f(U.tintOn, c.tint && !shirt ? 1 : 0)
+      gl.uniform1f(U.hue, shirt ? 0 : ((c.hue ?? 0) * Math.PI) / 180)
+      gl.uniform1f(U.sat, shirt ? 1 : (c.saturation ?? 100) / 100)
       gl.uniform1f(U.tile, 0.085 * (c.scale || 1))
       gl.uniform1f(U.rot, ((c.rotation ?? 0) * Math.PI) / 180)
-      gl.uniform1i(U.finish, FINISH_ID[c.finish ?? 'matte'] ?? 0)
+      gl.uniform1i(U.finish, shirt ? 0 : (FINISH_ID[c.finish ?? 'matte'] ?? 0))
       gl.uniform1f(U.fold, g.fold)
       drawGpu(g.gpu)
     }

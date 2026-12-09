@@ -213,7 +213,7 @@ async function buildCanvas(
 
   // 5. รอยพับ แสง และผิวผ้า → มิติ
   drawFolds(ctx, width, height, finish)
-  drawFinish(ctx, width, height, finish)
+  if (!shirt) drawFinish(ctx, width, height, finish)
 
   // 6. เงาเพิ่มเติมของชิ้นนั้น (ถ้ามี)
   ctx.globalCompositeOperation = 'multiply'

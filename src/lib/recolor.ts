@@ -101,14 +101,14 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
 
   const fill = (fab: Fabric, part: 'top' | 'bottom') => {
     if (fab.shirt && lm) {
-      // รูปเสื้อทั้งตัว: ลำตัวเสื้อ (ใต้แขน) กว้าง ≈ 1.2 เท่าระยะข้อต่อไหล่ คอเสื้ออยู่เหนือไหล่เล็กน้อย
+      // รูปเสื้อทั้งตัว: ลำตัวเสื้อ (ใต้แขน) กว้าง ≈ 1.05 เท่าระยะข้อต่อไหล่ คอเสื้ออยู่เหนือไหล่เล็กน้อย
       const { cut, scale } = fab.shirt
       fctx.fillStyle = cut.bg
       fctx.fillRect(0, 0, w, h)
       const sR = { x: lm[12].x * w, y: lm[12].y * h }
       const sL = { x: lm[11].x * w, y: lm[11].y * h }
       const shoulder = Math.hypot(sL.x - sR.x, sL.y - sR.y)
-      const k = ((shoulder * 1.2) / cut.torsoW) * scale
+      const k = ((shoulder * 1.05) / cut.torsoW) * scale
       fctx.save()
       fctx.translate((sR.x + sL.x) / 2, (sR.y + sL.y) / 2)
       fctx.rotate(Math.atan2(sL.y - sR.y, sL.x - sR.x))
