@@ -314,7 +314,28 @@ export function buildMannequin(type: BodyType = 'female'): Mesh {
 
 // ---------------- ชุด ----------------
 
-export type GarmentKind = { mesh: Mesh; fold: number }
+export type GarmentKind = { mesh: Mesh; fold: number; collar?: Mesh }
+
+// ปกคอเสื้อ (ใช้กับ "รูปเสื้อทั้งตัว"): แถบผ้ารอบคอ จากขอบคอเสื้อ สอบเข้าแนบคอหุ่น
+// ทำให้คอเสื้อดูโอบรอบคอเหมือนคนใส่จริง ไม่ใช่รูปแปะแบน ๆ ด้านหน้า
+function collar(neck: Section, grow: number): Mesh {
+  const m = newMesh()
+  const top = neck.y + 0.032
+  const nk = sectionAt(B.torso, top) // คอหุ่นตรงขอบบนปก
+  addLoft(
+    m,
+    [
+      { y: neck.y - 0.012, rx: neck.rx + grow + 0.004, rz: neck.rz + grow + 0.004 },
+      { y: neck.y + 0.012, rx: (neck.rx + grow + nk.rx) / 2 + 0.008, rz: (neck.rz + grow + nk.rz) / 2 + 0.008 },
+      { y: top, rx: nk.rx + 0.01, rz: nk.rz + 0.01 },
+    ],
+    neck.y - 0.012,
+    top,
+    { rows: 8, cols: 64 },
+  )
+  computeNormals(m)
+  return m
+}
 
 const pick = (s: Section, add: number) => ({ rx: s.rx + add, rz: s.rz + add })
 
@@ -422,23 +443,26 @@ function belt(): Mesh {
 }
 
 const CREW: Section = { y: 1.455, rx: 0.088, rz: 0.072 }
+const SHIRT_NECK: Section = { y: 1.475, rx: 0.07, rz: 0.062 }
+const TANK_NECK: Section = { y: 1.45, rx: 0.115, rz: 0.074 }
+const JACKET_NECK: Section = { y: 1.455, rx: 0.1, rz: 0.084 }
 
 // garmentId → ทรง 3 มิติ (fold = ความลึกรอยพับของผ้า)
 export function buildGarment(id: string, type: BodyType = 'female'): GarmentKind | null {
   setBodyShape(type)
   switch (id) {
     case 'top-temp':
-      return { mesh: torsoGarment(0.93, 0.014, CREW, 0.3, 0.02), fold: 0.12 }
+      return { mesh: torsoGarment(0.93, 0.014, CREW, 0.3, 0.02), fold: 0.12, collar: collar(CREW, 0.014) }
     case 'top-crop':
-      return { mesh: torsoGarment(1.13, 0.016, CREW, 0.22, 0.025, 0.03), fold: 0.1 }
+      return { mesh: torsoGarment(1.13, 0.016, CREW, 0.22, 0.025, 0.03), fold: 0.1, collar: collar(CREW, 0.016) }
     case 'top-shirt':
-      return { mesh: torsoGarment(0.9, 0.018, { y: 1.475, rx: 0.07, rz: 0.062 }, 0.86, 0.01), fold: 0.14 }
+      return { mesh: torsoGarment(0.9, 0.018, SHIRT_NECK, 0.86, 0.01), fold: 0.14, collar: collar(SHIRT_NECK, 0.018) }
     case 'top-tank':
       // ผู้ชาย = เสื้อกล้ามคลุมไหล่ (คอกลม) / ผู้หญิง = เกาะอก
-      if (B === MALE) return { mesh: torsoGarment(0.95, 0.014, { y: 1.45, rx: 0.115, rz: 0.074 }, 0, 0, 0.01), fold: 0.08 }
+      if (B === MALE) return { mesh: torsoGarment(0.95, 0.014, TANK_NECK, 0, 0, 0.01), fold: 0.08, collar: collar(TANK_NECK, 0.014) }
       return { mesh: torsoGarment(0.95, 0.012, { y: 1.385, rx: 0.15, rz: 0.08 }, 0), fold: 0.08 }
     case 'top-jacket':
-      return { mesh: torsoGarment(0.84, 0.032, { y: 1.455, rx: 0.1, rz: 0.084 }, 0.88, 0.014, 0.03), fold: 0.16 }
+      return { mesh: torsoGarment(0.84, 0.032, JACKET_NECK, 0.88, 0.014, 0.03), fold: 0.16, collar: collar(JACKET_NECK, 0.032) }
     case 'bottom-temp':
       return { mesh: waistDown([...B.hips, { y: 0.5, rx: 0.29, rz: 0.24 }], 0.5, 0.016, 0.035), fold: 0.28 }
     case 'bottom-pencil':

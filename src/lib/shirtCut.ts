@@ -13,6 +13,7 @@ export type ShirtCut = {
   torsoW: number // ความกว้างลำตัวเสื้อ (พิกเซลใน canvas) ช่วงใต้แขน
   cx: number // แกนกลางลำตัวเสื้อ (พิกเซลใน canvas)
   neckY: number // ขอบบนคอเสื้อข้างคอ (พิกเซลใน canvas) ใช้วางคอเสื้อให้ตรงคอหุ่น
+  collar: string // สีปกคอเสื้อ (เช่น ปกขาวของเสื้อบอล) ถ้าไม่มีปกสีอื่น = สีเสื้อ
 }
 
 const MAX = 512
@@ -264,12 +265,31 @@ async function cutShirt(src: string): Promise<ShirtCut> {
   }
   const neckY = (firstRow(x0 + cx - torsoW * 0.12) + firstRow(x0 + cx + torsoW * 0.12)) / 2
 
+  // 5.3) สีปกคอ: ดูแถบใต้คอเสื้อ (กว้าง ±25% ลำตัว สูง 8% ของเสื้อ)
+  // ถ้ามีสีที่ต่างจากสีเสื้อมากพอ (≥ 20%) → ปกสีนั้น ไม่งั้นปกสีเดียวกับเสื้อ
+  const cr: number[] = [], cg: number[] = [], cb: number[] = []
+  let seen = 0
+  for (let y = y0 + Math.round(neckY); y < y0 + neckY + cutH * 0.08; y++)
+    for (let x = Math.round(x0 + cx - torsoW * 0.25); x <= x0 + cx + torsoW * 0.25; x++) {
+      if (x < x0 || x > x1) continue
+      const i = y * w + x
+      if (alpha[i] <= 0.8) continue
+      seen++
+      const r = d[i * 4], g = d[i * 4 + 1], bl = d[i * 4 + 2]
+      // ไม่นับสีผิว (คอคนในรูปที่ AI ตัดติดมา)
+      const skin = r > 95 && g > 40 && bl > 20 && r > g && r > bl && r - g > 15 && r - Math.min(g, bl) > 15 && r - bl < 140
+      if (!nearMain(i) && !skin) {
+        cr.push(d[i * 4]); cg.push(d[i * 4 + 1]); cb.push(d[i * 4 + 2])
+      }
+    }
+  const collar = seen && cr.length / seen >= 0.2 ? `rgb(${median(cr, 0)},${median(cg, 0)},${median(cb, 0)})` : bg
+
   // 6) ครอปให้เหลือเฉพาะตัวเสื้อ
   const canvas = document.createElement('canvas')
   canvas.width = x1 - x0 + 1
   canvas.height = cutH
   canvas.getContext('2d')?.drawImage(work, x0, y0, canvas.width, cutH, 0, 0, canvas.width, cutH)
-  return { canvas, bg, torsoW, cx, neckY }
+  return { canvas, bg, torsoW, cx, neckY, collar }
 }
 
 /**

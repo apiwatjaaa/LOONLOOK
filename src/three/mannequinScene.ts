@@ -239,7 +239,7 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
     return b
   }
   type Box = { cx: number; cy: number; w: number; h: number }
-  const garmentCache = new Map<string, { gpu: Gpu; fold: number; box: Box } | null>()
+  const garmentCache = new Map<string, { gpu: Gpu; fold: number; box: Box; collar?: Gpu } | null>()
   const getGarment = (garmentId: string) => {
     // ชุดสร้างตามรูปร่างหุ่น → เก็บแยกตามแบบหุ่น
     const id = `${bodyType}:${garmentId}`
@@ -258,7 +258,7 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
         }
         box = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 }
       }
-      garmentCache.set(id, g ? { gpu: upload(g.mesh), fold: g.fold, box } : null)
+      garmentCache.set(id, g ? { gpu: upload(g.mesh), fold: g.fold, box, collar: g.collar && upload(g.collar) } : null)
     }
     return garmentCache.get(id) ?? null
   }
@@ -272,6 +272,7 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
   // สัดส่วนรูปเสื้อ (กว้าง/สูง) ของโหมดรูปเสื้อทั้งตัว ใช้คำนวณขนาดบนหุ่น
   const shirtAspect = new Map<string, number>()
   const shirtNeck = new Map<string, number>() // คอเสื้ออยู่ที่สัดส่วนเท่าไรของความสูงรูป
+  const shirtCollar = new Map<string, WebGLTexture>() // สีปกคอ (texture สีเดียว 1×1)
   const getTexture = (src: string, layout: PatternLayout = 'repeat'): WebGLTexture => {
     const single = layout !== 'repeat'
     const key = `${layout}:${src}`
@@ -293,6 +294,12 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
             if (disposed) return
             shirtAspect.set(src, cut.canvas.width / cut.canvas.height)
             shirtNeck.set(src, cut.neckY / cut.canvas.height)
+            const ct = gl.createTexture()!
+            const m = cut.collar.match(/\d+/g)?.map(Number) ?? [255, 255, 255]
+            gl.bindTexture(gl.TEXTURE_2D, ct)
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([m[0], m[1], m[2], 255]))
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+            shirtCollar.set(src, ct)
             gl.bindTexture(gl.TEXTURE_2D, tex)
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, shirtOnSquare(cut))
             gl.generateMipmap(gl.TEXTURE_2D)
@@ -464,6 +471,14 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
       gl.uniform1i(U.finish, shirt ? 0 : (FINISH_ID[c.finish ?? 'matte'] ?? 0))
       gl.uniform1f(U.fold, g.fold)
       drawGpu(g.gpu)
+      // ปกคอโอบรอบคอ (เฉพาะรูปเสื้อทั้งตัว) สีตามปกในรูป
+      const ct = shirt ? shirtCollar.get(p.patternSrc) : undefined
+      if (ct && g.collar) {
+        gl.bindTexture(gl.TEXTURE_2D, ct)
+        gl.uniform1i(U.single, 0)
+        gl.uniform1f(U.fold, 0)
+        drawGpu(g.collar)
+      }
     }
     gl.bindVertexArray(null)
   }
@@ -506,12 +521,16 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
       canvas.removeEventListener('pointerup', onUp)
       canvas.removeEventListener('pointercancel', onUp)
       canvas.removeEventListener('wheel', onWheel)
-      const all = [...bodies.values(), ...[...garmentCache.values()].filter((g): g is { gpu: Gpu; fold: number; box: Box } => !!g).map((g) => g.gpu)]
+      const all = [
+        ...bodies.values(),
+        ...[...garmentCache.values()].flatMap((g) => (g ? (g.collar ? [g.gpu, g.collar] : [g.gpu]) : [])),
+      ]
       for (const g of all) {
         g.buffers.forEach((b) => gl.deleteBuffer(b))
         gl.deleteVertexArray(g.vao)
       }
       texCache.forEach((t) => gl.deleteTexture(t))
+      shirtCollar.forEach((t) => gl.deleteTexture(t))
       gl.deleteTexture(grey)
       gl.deleteProgram(prog)
     },
