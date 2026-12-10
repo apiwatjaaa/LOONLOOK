@@ -11,11 +11,58 @@ export type RecolorBuffers = {
   lit: HTMLCanvasElement
   shade: HTMLCanvasElement
   soft: HTMLCanvasElement
+  probe: HTMLCanvasElement // ภาพย่อ ใช้หาเส้นเอวจริง (รอยต่อเสื้อ/กางเกง)
+  waistY?: number // เส้นเอวจริงที่หาได้ (สัดส่วนความสูง) เฟรมก่อน ใช้กันสั่น
 }
 
 export function makeBuffers(): RecolorBuffers {
   const mk = () => document.createElement('canvas')
-  return { fitted: mk(), base: mk(), lit: mk(), shade: mk(), soft: mk() }
+  return { fitted: mk(), base: mk(), lit: mk(), shade: mk(), soft: mk(), probe: mk() }
+}
+
+/**
+ * หาเส้นเอวจริงจากภาพกล้อง: รอยต่อระหว่างเสื้อจริงกับกางเกงจริง (เช่น เสื้อขาว/กางเกงดำ)
+ * ย่อภาพ → ไล่ทีละแถวช่วงสะโพก ดูความสว่างเฉลี่ยกลางลำตัว แถวที่สว่าง/มืดเปลี่ยนแรงสุด = เอว
+ * คืนค่า y (พิกเซล) หรือ null ถ้าไม่ชัด (เสื้อกับกางเกงสีใกล้กัน)
+ */
+function realWaistY(src: CanvasImageSource, w: number, h: number, lm: Landmark[], buf: RecolorBuffers): number | null {
+  const pw = 96
+  const ph = Math.max(8, Math.round((h / w) * pw))
+  const c = buf.probe
+  if (c.width !== pw) c.width = pw
+  if (c.height !== ph) c.height = ph
+  const x = c.getContext('2d', { willReadFrequently: true })
+  if (!x) return null
+  x.drawImage(src, 0, 0, pw, ph)
+  const d = x.getImageData(0, 0, pw, ph).data
+  const hR = lm[24], hL = lm[23], sR = lm[12], sL = lm[11]
+  const hipY = (hR.y + hL.y) / 2
+  const T = hipY - (sR.y + sL.y) / 2 // ความยาวลำตัว (สัดส่วนภาพ)
+  if (T <= 0) return null
+  // กลางลำตัว: ช่วงกลาง 60% ระหว่างสะโพกซ้าย-ขวา (เลี่ยงแขน/มือที่อยู่ข้างตัว)
+  const xa = Math.min(hR.x, hL.x), xb = Math.max(hR.x, hL.x)
+  const x0 = Math.max(0, Math.floor((xa + (xb - xa) * 0.2) * pw))
+  const x1 = Math.min(pw - 1, Math.ceil((xb - (xb - xa) * 0.2) * pw))
+  if (x1 - x0 < 2) return null
+  const y0 = Math.max(2, Math.floor((hipY - T * 0.25) * ph))
+  const y1 = Math.min(ph - 3, Math.ceil((hipY + T * 0.25) * ph))
+  const row: number[] = []
+  for (let y = 0; y < ph; y++) {
+    if (y < y0 - 2 || y > y1 + 2) { row.push(0); continue }
+    let sum = 0
+    for (let xx = x0; xx <= x1; xx++) {
+      const i = (y * pw + xx) * 4
+      sum += d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114
+    }
+    row.push(sum / (x1 - x0 + 1))
+  }
+  let best = 0, bestY = -1
+  for (let y = y0; y <= y1; y++) {
+    const diff = Math.abs((row[y + 1] + row[y + 2]) / 2 - (row[y - 1] + row[y - 2]) / 2)
+    if (diff > best) { best = diff; bestY = y }
+  }
+  if (best < 40 || bestY < 0) return null // สีเสื้อกับกางเกงใกล้กันเกินไป หาไม่ได้
+  return ((bestY + 0.5) / ph) * h
 }
 
 /** เห็นไหล่และสะโพกชัดไหม (ใช้ตัดสินว่าจะแบ่งลายบน/ล่าง) */
@@ -174,7 +221,17 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
         waist = [{ x: hR.x, y: hR.y - torso * 0.02 }, { x: hL.x, y: hL.y - torso * 0.02 }]
         // รูปเสื้อทั้งตัว (เช่น เสื้อบอล) ยาวเลยสะโพก → เลื่อนเส้นแบ่งลงไปที่ชายเสื้อในรูป
         // ไม่งั้นส่วนล่างของเสื้อจริงจะถูกย้อมเป็นกางเกง (เห็นเป็นแถบสีกางเกงที่ชายเสื้อ)
-        if (top?.shirt) {
+        // เห็นรอยต่อเสื้อจริง/กางเกงจริงชัด (เช่น เสื้อขาวเหน็บในกางเกงดำ) → แบ่งตรงนั้นเลย
+        // ชายเสื้อใหม่จะตัดตรงเข็มขัดจริง ไม่ล้นลงมาทับกางเกง
+        let real = realWaistY(src, w, h, lm, buf)
+        if (real !== null) {
+          // กันสั่น: ขยับจากค่าเดิมทีละน้อย (ถ้าค่าเดิมห่างไม่มาก)
+          const prev = buf.waistY !== undefined ? buf.waistY * h : null
+          if (prev !== null && Math.abs(prev - real) < h * 0.05) real = prev + (real - prev) * 0.3
+          buf.waistY = real / h
+          const dy = real - (waist[0].y + waist[1].y) / 2
+          waist = [{ x: waist[0].x, y: waist[0].y + dy }, { x: waist[1].x, y: waist[1].y + dy }]
+        } else if (top?.shirt) {
           // ...แต่ไม่เกินใต้สะโพก 12% ของความยาวลำตัว (ชายเสื้อจริงไม่ยาวกว่านี้)
           // กันกรณีรูปเสื้อมีกางเกงสีเดียวกันติดมา (เช่น ชุดบอล) แล้วเสื้อยาวลงมาทับต้นขา
           const hipY = (hR.y + hL.y) / 2
