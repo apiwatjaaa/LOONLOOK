@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { readGalleryPhotos, removeGalleryPhoto, type GalleryPhoto } from '../lib/gallery'
 
 function Gallery() {
@@ -40,6 +41,12 @@ function Gallery() {
     <section className="mx-auto w-full max-w-5xl flex-1 px-5 py-10">
       <h1 className="font-heading text-3xl text-ink">แกลเลอรีรูปภาพ</h1>
       <p className="mt-1 text-muted">รูปที่ถ่ายไว้จากหน้าลองสวม ({photos.length} รูป)</p>
+      <p className="mt-1 text-xs text-muted">
+        เก็บไว้ในเครื่องนี้เท่านั้น ไม่ได้อัปโหลดไปไหน ·{' '}
+        <Link to="/privacy" className="underline hover:text-ink">
+          ความเป็นส่วนตัว (PDPA)
+        </Link>
+      </p>
 
       <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
         {photos

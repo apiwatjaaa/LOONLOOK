@@ -582,6 +582,9 @@ function Home() {
           <Link to="/gallery" className="hover:text-ink">
             แกลเลอรี
           </Link>
+          <Link to="/privacy" className="hover:text-ink">
+            ความเป็นส่วนตัว (PDPA)
+          </Link>
         </div>
         <p
           aria-hidden

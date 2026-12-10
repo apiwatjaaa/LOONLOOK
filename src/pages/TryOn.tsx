@@ -12,6 +12,7 @@ import { LOOKS } from '../data/looks'
 import { findPattern } from '../data/patterns'
 import { composeGarmentToImage } from '../design/composeGarment'
 import { addGalleryPhoto } from '../lib/gallery'
+import { giveConsent, readConsent } from '../lib/consent'
 import { getSegmentingLandmarker, maskToCanvas } from '../lib/poseSegmenter'
 import { CLOTHES, clothesToCanvas, findWaistGap, getClothesSegmenter } from '../lib/clothesSegmenter'
 import { buildFabric, type Fabric } from '../lib/fabric'
@@ -130,6 +131,9 @@ function TryOn() {
   })
 
   const [phase, setPhase] = useState<Phase>('intro')
+  // PDPA: เคยยินยอมแล้วไหม / ติ๊กช่องยินยอมหรือยัง
+  const [consented, setConsented] = useState(() => !!readConsent())
+  const [agree, setAgree] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [hint, setHint] = useState('')
   const [facing, setFacing] = useState<Facing>('user')
@@ -875,15 +879,42 @@ function TryOn() {
             ))}
           </ol>
 
+          {/* PDPA: ขออนุญาตใช้กล้องและเก็บรูปก่อน (ยินยอมครั้งเดียว จำไว้ในเครื่อง) */}
+          {!consented && (
+            <label className="relative flex max-w-xs cursor-pointer items-start gap-3 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-3 text-left text-xs leading-relaxed text-white/80">
+              <input
+                type="checkbox"
+                checked={agree}
+                onChange={(e) => setAgree(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-white"
+              />
+              <span>
+                ฉันยินยอมให้ลองลุคใช้กล้อง และเก็บรูปที่ฉันกดถ่ายไว้ในเครื่องนี้ ตาม{' '}
+                <Link to="/privacy" className="underline">
+                  นโยบายความเป็นส่วนตัว (PDPA)
+                </Link>
+              </span>
+            </label>
+          )}
           <button
             type="button"
-            onClick={() => startCamera('user')}
-            className="btn btn-primary relative bg-white px-8 text-ink hover:opacity-85"
+            disabled={!consented && !agree}
+            onClick={() => {
+              if (!consented) {
+                giveConsent()
+                setConsented(true)
+              }
+              startCamera('user')
+            }}
+            className="btn btn-primary relative bg-white px-8 text-ink hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40"
           >
             เปิดกล้อง
           </button>
           <p className="relative max-w-xs text-xs text-white/60">
-            ภาพจากกล้องประมวลผลในเครื่องคุณเท่านั้น ไม่ถูกส่งออกไปไหน
+            ภาพจากกล้องประมวลผลในเครื่องคุณเท่านั้น ไม่ถูกส่งออกไปไหน ·{' '}
+            <Link to="/privacy" className="underline">
+              อ่านนโยบาย / ลบข้อมูล
+            </Link>
           </p>
         </div>
       )}

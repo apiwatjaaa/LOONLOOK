@@ -44,7 +44,8 @@ src/
 │   ├── Studio.tsx          # ออกแบบชุด (เวทีสตูดิโอ 3 มิติ)
 │   ├── TryOn.tsx           # AR กล้อง
 │   ├── Patterns.tsx        # คลังลายผ้าตัวอย่าง
-│   └── Gallery.tsx         # รูปที่ถ่ายไว้ (เก็บใน localStorage)
+│   ├── Gallery.tsx         # รูปที่ถ่ายไว้ (เก็บใน localStorage)
+│   └── Privacy.tsx         # นโยบายความเป็นส่วนตัว (PDPA) + ถอนความยินยอม + ลบข้อมูลทั้งหมด (/privacy)
 ├── components/
 │   ├── Navbar.tsx          # header ลอยทับหน้า สลับโปร่ง/ทึบตามเลื่อนที่หน้าแรก
 │   ├── Stage.tsx           # เวทีสตูดิโอ 3 มิติ (หมุนตามเมาส์/นิ้ว + สปอตไลต์) + แถบเครื่องมือ + เทียบ 3 สี
@@ -69,6 +70,7 @@ src/
 │   ├── gsap.ts             # register useGSAP + ScrollTrigger ครั้งเดียว ใช้ร่วมกันทุกที่
 │   ├── gallery.ts          # อ่าน/เขียนรูปที่ถ่ายไว้ (localStorage)
 │   ├── savedOutfits.ts     # อ่าน/เขียนชุดที่บันทึกไว้ (localStorage)
+│   ├── consent.ts          # ความยินยอม PDPA (localStorage `longlook:pdpa-consent`, มีเลขเวอร์ชัน) + deleteAllData()
 │   ├── print.ts            # "ลายเดียว": วางรูปเดียวกลางผืน พื้นรอบ ๆ = สีขอบรูป
 │   └── shirtCut.ts         # "ใช้รูปเสื้อทั้งตัว": ตัดตัวเสื้อออกจากรูป (AI แยกเสื้อผ้า / สำรอง: สีมุมรูป) + วัดความกว้างลำตัว + สีหลัก
 ├── data/
@@ -150,6 +152,7 @@ type Garment = {
 
 ## 6. หน้า AR (TryOn)
 
+0. **PDPA:** ครั้งแรกต้องติ๊กยินยอม (ใช้กล้อง + เก็บรูปที่ถ่ายในเครื่อง) ปุ่ม "เปิดกล้อง" จึงกดได้ ลิงก์ไปหน้า /privacy
 1. ขอสิทธิ์กล้อง `getUserMedia` (กล้องหน้าบนมือถือ, กลับด้านภาพแบบกระจก)
 2. ทุกเฟรม: `poseLandmarker.detectForVideo()`
 3. `fitGarment()` คำนวณจาก landmarks ต่อชิ้น:

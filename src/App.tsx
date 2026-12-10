@@ -3,6 +3,7 @@ import Navbar from './components/Navbar'
 import Gallery from './pages/Gallery'
 import Home from './pages/Home'
 import Patterns from './pages/Patterns'
+import Privacy from './pages/Privacy'
 import Studio from './pages/Studio'
 import TryOn from './pages/TryOn'
 
@@ -17,6 +18,7 @@ function App() {
           <Route path="/tryon" element={<TryOn />} />
           <Route path="/patterns" element={<Patterns />} />
           <Route path="/gallery" element={<Gallery />} />
+          <Route path="/privacy" element={<Privacy />} />
         </Routes>
       </main>
     </div>
