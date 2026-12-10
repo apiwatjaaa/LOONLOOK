@@ -224,7 +224,8 @@ function Studio() {
     const customPattern: Pattern = { id: `custom-${slot}`, name, description, src }
     setCustomPatterns((prev) => ({ ...prev, [slot]: customPattern }))
     // รูปที่อัปโหลด → เริ่มเป็น "ใช้รูปเสื้อทั้งตัว" / ลายที่วาดเอง → ปูซ้ำ (สลับได้ในหัวข้อจัดวางลาย)
-    updateSlot(slot, { patternId: customPattern.id, layout })
+    // รูปใหม่เริ่มตรง ขนาดปกติ (ไม่ใช้ค่าหมุน/ขนาดที่ค้างจากลายเดิมหรือการสุ่ม)
+    updateSlot(slot, { patternId: customPattern.id, layout, rotation: 0, scale: 1 })
   }
 
   function handleUpload(slot: GarmentSlot, file: File) {
@@ -569,6 +570,8 @@ function Studio() {
                     onChange={(e) => updateSlot(activeSlot, { scale: Number(e.target.value) })}
                   />
                 </label>
+                {/* รูปเสื้อทั้งตัวไม่มีการหมุน (เสื้อต้องตั้งตรงเสมอ) */}
+                {(active.layout ?? 'repeat') !== 'shirt' && (
                 <div className="flex flex-col gap-1 text-xs text-ink">
                   <span>หมุนลาย</span>
                   <div className="flex gap-1">
@@ -586,6 +589,7 @@ function Studio() {
                     ))}
                   </div>
                 </div>
+                )}
               </div>
             </Section>
           </>
