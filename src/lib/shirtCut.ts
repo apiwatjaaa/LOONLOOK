@@ -1,4 +1,4 @@
-import { FilesetResolver, ImageSegmenter } from '@mediapipe/tasks-vision'
+import { FilesetResolver, ImageSegmenter, PoseLandmarker } from '@mediapipe/tasks-vision'
 import { CLOTHES } from './clothesSegmenter'
 
 // "ใช้รูปเสื้อทั้งตัว": ตัดเฉพาะตัวเสื้อออกจากรูปที่อัปโหลด (เช่น รูปเสื้อบอล)
@@ -19,6 +19,40 @@ const MAX = 512
 const MODEL_LOCAL = '/mediapipe/selfie_multiclass_256x256.tflite'
 const MODEL_REMOTE =
   'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite'
+
+// หาท่าทางคนในรูปที่อัปโหลด (โหมด IMAGE) → รู้ว่าไหล่/สะโพกอยู่ตรงไหน ใช้หาชายเสื้อ
+let posePromise: Promise<PoseLandmarker> | null = null
+function getImagePose() {
+  if (!posePromise) {
+    posePromise = FilesetResolver.forVisionTasks('/mediapipe/wasm').then((fileset) =>
+      PoseLandmarker.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: '/mediapipe/pose_landmarker_lite.task', delegate: 'CPU' },
+        runningMode: 'IMAGE',
+        numPoses: 1,
+      }),
+    )
+    posePromise.catch(() => {
+      posePromise = null
+    })
+  }
+  return posePromise
+}
+
+/** ไหล่/สะโพก (พิกเซล) ของคนในรูป หรือ null ถ้าไม่มีคน (เช่น รูปเสื้อวางพื้น) */
+async function bodyLine(canvas: HTMLCanvasElement): Promise<{ shoulderY: number; hipY: number } | null> {
+  try {
+    const pose = await getImagePose()
+    const lm = pose.detect(canvas).landmarks[0]
+    if (!lm) return null
+    const ok = (i: number) => (lm[i].visibility ?? 1) > 0.5
+    if (!ok(11) || !ok(12) || !ok(23) || !ok(24)) return null
+    const shoulderY = ((lm[11].y + lm[12].y) / 2) * canvas.height
+    const hipY = ((lm[23].y + lm[24].y) / 2) * canvas.height
+    return hipY - shoulderY > 10 ? { shoulderY, hipY } : null
+  } catch {
+    return null
+  }
+}
 
 let segPromise: Promise<ImageSegmenter> | null = null
 function getImageSegmenter() {
@@ -131,6 +165,38 @@ async function cutShirt(src: string): Promise<ShirtCut> {
     // หาไม่เจอเลย → ใช้ทั้งรูป
     x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1
     alpha.fill(1)
+  }
+
+  // 2.1) ตัดกางเกงในรูปทิ้ง (เช่น ชุดบอลที่กางเกงสีเดียวกับเสื้อ AI จะเห็นเป็นเสื้อผ้าชิ้นเดียว)
+  // ถ้ามีคนในรูป: หาชายเสื้อ = เส้นขอบแนวนอนที่ชัดที่สุด ช่วงใต้สะโพกเล็กน้อย (รอยต่อเสื้อ/กางเกงมักมีเงา)
+  const line = await bodyLine(work)
+  if (line) {
+    const T = line.hipY - line.shoulderY // ความยาวลำตัว (ไหล่→สะโพก)
+    const lum = (i: number) => 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]
+    const from = Math.max(y0 + 1, Math.round(line.hipY - T * 0.05))
+    const to = Math.min(y1 - 3, Math.round(line.hipY + T * 0.4))
+    let bestY = -1, best = 0
+    for (let y = from; y <= to; y++) {
+      let sum = 0, n = 0
+      for (let x = x0; x <= x1; x++) {
+        const a = y * w + x, b = (y + 2) * w + x
+        if (alpha[a] > 0.5 && alpha[b] > 0.5) {
+          sum += Math.abs(lum(a) - lum(b))
+          n++
+        }
+      }
+      // ต้องเป็นขอบที่กว้างพอ (อย่างน้อย 1/4 ของความกว้างเสื้อ) ไม่ใช่โลโก้เล็ก ๆ
+      if (n > (x1 - x0) * 0.25 && sum / n > best) {
+        best = sum / n
+        bestY = y + 1
+      }
+    }
+    // ขอบไม่ชัด → ใช้ตำแหน่งชายเสื้อทั่วไป (ใต้สะโพก ~22% ของความยาวลำตัว)
+    const hem = best >= 10 ? bestY : Math.round(line.hipY + T * 0.22)
+    if (hem > y0 && hem < y1) {
+      for (let y = hem; y < h; y++) for (let x = 0; x < w; x++) alpha[y * w + x] = 0
+      y1 = hem - 1
+    }
   }
 
   // 3) ใส่ความโปร่งใสลงในรูป
