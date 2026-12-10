@@ -211,6 +211,8 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
     if (fab.shirt && lm) {
       // รูปเสื้อทั้งตัว: ลำตัวเสื้อ (ใต้แขน) กว้าง ≈ 1.05 เท่าระยะข้อต่อไหล่ คอเสื้ออยู่เหนือไหล่เล็กน้อย
       const { cut } = fab.shirt
+      // กล้องจริงทำให้สีอ่อนดูซีด → เพิ่มความสดและความคมของรูปเสื้อเล็กน้อย (ทั้งพื้นและรูป ให้สีเข้ากัน)
+      fctx.filter = 'saturate(1.25) contrast(1.08)'
       fctx.fillStyle = cut.bg
       fctx.fillRect(0, 0, w, h)
       const at = shirtPlace(lm, w, h, fab.shirt)
@@ -223,6 +225,7 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
       if (mirror) fctx.scale(-1, 1)
       fctx.drawImage(cut.canvas, -cut.cx * k, at.top, cut.canvas.width * k, cut.canvas.height * k)
       fctx.restore()
+      fctx.filter = 'none'
       return
     }
     if (fab.single) {
@@ -292,12 +295,14 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
   }
   bctx.drawImage(buf.fitted, 0, 0)
   lctx.drawImage(buf.base, 0, 0)
+  // รูปเสื้อทั้งตัว: ลดแสงเงาจากเสื้อจริงลง (เสื้อจริงสีขาว/สว่างจะทำให้เสื้อสีอ่อนจางจนไม่ชัด)
+  const shirtMode = !!top?.shirt
   lctx.globalCompositeOperation = 'soft-light'
-  lctx.globalAlpha = strength
+  lctx.globalAlpha = shirtMode ? strength * 0.55 : strength
   lctx.drawImage(buf.shade, 0, 0)
   lctx.drawImage(soft, 0, 0, w, h)
   lctx.globalCompositeOperation = 'multiply'
-  lctx.globalAlpha = 0.2
+  lctx.globalAlpha = shirtMode ? 0.12 : 0.2
   lctx.drawImage(buf.shade, 0, 0)
   lctx.globalAlpha = 1
   lctx.globalCompositeOperation = 'destination-in'
