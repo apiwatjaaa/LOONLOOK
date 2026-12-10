@@ -57,6 +57,84 @@ function shirtPlace(lm: Landmark[], w: number, h: number, shirt: NonNullable<Fab
   return { x, y, angle, k, top, hemY: y + len * Math.cos(angle) }
 }
 
+// ผืนผ้าใบช่วยคำนวณ "เสื้อผ้าของคนที่ลองสวม" (ใช้ซ้ำทุกเฟรม)
+const personCanvas = new WeakMap<RecolorBuffers, HTMLCanvasElement>()
+
+/**
+ * เก็บเฉพาะเสื้อผ้าของคนที่ลองสวม (AI แยกเสื้อผ้าเห็นเสื้อผ้าของทุกคนในภาพ)
+ * 1) กรอบรอบจุดข้อต่อของคนนี้ (ขยายออกนิดหน่อยให้รวมแขนเสื้อ)
+ * 2) ในกรอบนั้น เก็บเฉพาะผ้าที่ "ต่อเนื่อง" กับกลางลำตัว/สะโพก/เข่า (ไล่เติมสีแบบ flood fill)
+ *    → คนข้าง ๆ ที่ไม่ได้ติดตัวเรา จะไม่ถูกย้อม
+ */
+function personClothes(mask: CanvasImageSource, lm: Landmark[], buf: RecolorBuffers): HTMLCanvasElement | null {
+  const S = 128 // คำนวณที่ความละเอียดต่ำ (เร็ว) แล้วค่อยยืดกลับ
+  let c = personCanvas.get(buf)
+  if (!c) {
+    c = document.createElement('canvas')
+    c.width = S
+    c.height = S
+    personCanvas.set(buf, c)
+  }
+  const x = c.getContext('2d', { willReadFrequently: true })
+  if (!x) return null
+  x.globalCompositeOperation = 'copy'
+  x.drawImage(mask, 0, 0, S, S)
+  x.globalCompositeOperation = 'source-over'
+  const img = x.getImageData(0, 0, S, S)
+  const d = img.data
+
+  // กรอบรอบตัว (จุดข้อต่อที่มองเห็น) + ขอบเผื่อ 25% ของความกว้างไหล่
+  const vis = lm.filter((p, i) => i >= 11 && (p.visibility ?? 1) > 0.5 && p.x > -0.1 && p.x < 1.1)
+  if (vis.length < 4) return null
+  const shoulder = Math.hypot(lm[11].x - lm[12].x, lm[11].y - lm[12].y)
+  const pad = shoulder * 0.25
+  const bx0 = Math.floor((Math.min(...vis.map((p) => p.x)) - pad) * S)
+  const bx1 = Math.ceil((Math.max(...vis.map((p) => p.x)) + pad) * S)
+  const by0 = Math.floor((Math.min(lm[11].y, lm[12].y) - shoulder * 0.45) * S)
+  const by1 = S - 1 // ลงไปถึงล่างสุดของภาพ (กางเกงขายาวที่ข้อเท้ามองไม่ชัด จะได้ไม่โดนตัด)
+
+  // flood fill จากจุดบนตัว: กลางอก, กลางสะโพก, เข่า
+  const keep = new Uint8Array(S * S)
+  const on = (px: number, py: number) =>
+    px >= bx0 && px <= bx1 && py >= by0 && py <= by1 && px >= 0 && py >= 0 && px < S && py < S && d[(py * S + px) * 4 + 3] > 90
+  const mid = (a: Landmark, b: Landmark) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+  const seeds = [mid(lm[11], lm[12]), mid(lm[23], lm[24]), lm[25], lm[26]]
+  const chest = mid(mid(lm[11], lm[12]), mid(lm[23], lm[24]))
+  seeds.push(chest)
+  const stack: number[] = []
+  for (const s of seeds) {
+    const px = Math.round(s.x * S), py = Math.round(s.y * S)
+    if (on(px, py) && !keep[py * S + px]) {
+      keep[py * S + px] = 1
+      stack.push(py * S + px)
+    }
+  }
+  if (!stack.length) return null // ไม่เจอผ้าที่ตัวเลย → ไม่ตัด (ใช้แบบเดิม)
+  while (stack.length) {
+    const i = stack.pop()!
+    const px = i % S, py = (i - px) / S
+    for (const [nx, ny] of [[px + 1, py], [px - 1, py], [px, py + 1], [px, py - 1]]) {
+      if (on(nx, ny) && !keep[ny * S + nx]) {
+        keep[ny * S + nx] = 1
+        stack.push(ny * S + nx)
+      }
+    }
+  }
+  // ผลลัพธ์: ขาว = เสื้อผ้าของคนนี้ (ขยายขอบ 1 ช่อง กันขอบแหว่งตอนยืดภาพ)
+  for (let py = 0; py < S; py++)
+    for (let px = 0; px < S; px++) {
+      let k = keep[py * S + px]
+      if (!k)
+        for (const [nx, ny] of [[px + 1, py], [px - 1, py], [px, py + 1], [px, py - 1]])
+          if (nx >= 0 && ny >= 0 && nx < S && ny < S && keep[ny * S + nx]) k = 1
+      const j = (py * S + px) * 4
+      d[j] = d[j + 1] = d[j + 2] = 255
+      d[j + 3] = k ? 255 : 0
+    }
+  x.putImageData(img, 0, 0)
+  return c
+}
+
 /** คืน canvas ลายผ้าที่ย้อมแล้ว (โปร่งใสนอกเสื้อผ้า) ขนาด w×h */
 export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, strength = 0.9, mirror = false }: Opts) {
   const prep = (c: HTMLCanvasElement) => {
@@ -182,6 +260,9 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
   // ตัดให้อยู่เฉพาะเสื้อผ้า
   fctx.globalCompositeOperation = 'destination-in'
   fctx.drawImage(mask, 0, 0, w, h)
+  // ...และเฉพาะเสื้อผ้าของคนที่ลองสวม (ไม่ย้อมคนข้าง ๆ)
+  const mine = lm ? personClothes(mask, lm, buf) : null
+  if (mine) fctx.drawImage(mine, 0, 0, w, h)
   fctx.globalCompositeOperation = 'source-over'
 
   // แสงเงา + รอยยับจากเสื้อจริง: ภาพขาวดำ แล้วหักแสงรวม (ภาพเบลอกลับสี) ออก
