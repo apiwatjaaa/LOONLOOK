@@ -175,7 +175,12 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
         // รูปเสื้อทั้งตัว (เช่น เสื้อบอล) ยาวเลยสะโพก → เลื่อนเส้นแบ่งลงไปที่ชายเสื้อในรูป
         // ไม่งั้นส่วนล่างของเสื้อจริงจะถูกย้อมเป็นกางเกง (เห็นเป็นแถบสีกางเกงที่ชายเสื้อ)
         if (top?.shirt) {
-          const dy = shirtPlace(lm, w, h, top.shirt).hemY - (waist[0].y + waist[1].y) / 2
+          // ...แต่ไม่เกินใต้สะโพก 12% ของความยาวลำตัว (ชายเสื้อจริงไม่ยาวกว่านี้)
+          // กันกรณีรูปเสื้อมีกางเกงสีเดียวกันติดมา (เช่น ชุดบอล) แล้วเสื้อยาวลงมาทับต้นขา
+          const hipY = (hR.y + hL.y) / 2
+          const maxHem = hipY + (hipY - center.y) * 0.12
+          const hem = Math.min(shirtPlace(lm, w, h, top.shirt).hemY, maxHem)
+          const dy = hem - (waist[0].y + waist[1].y) / 2
           if (dy > 0) waist = [{ x: waist[0].x, y: waist[0].y + dy }, { x: waist[1].x, y: waist[1].y + dy }]
         }
       }
