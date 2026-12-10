@@ -106,15 +106,39 @@ async function aiAlpha(canvas: HTMLCanvasElement): Promise<Float32Array | null> 
 
 /** ลบพื้นหลังด้วยสีมุมรูป: ยิ่งต่างจากสีพื้นหลังมาก ยิ่งทึบ */
 function colorAlpha(d: Uint8ClampedArray, w: number, h: number): Float32Array {
+  // ลบพื้นหลังแบบ "ไล่ลามจากขอบรูป" (flood fill): เริ่มจากขอบรูป ลามไปพิกเซลข้าง ๆ
+  // ที่สีแทบเหมือนพื้นหลัง (รูปสินค้าพื้นเรียบ) และใกล้กับพิกเซลก่อนหน้า → ขอบเสื้อ (เส้น/เงา) จะกั้นไว้
+  // เสื้อสีขาวบนพื้นขาวจึงไม่ถูกลบทั้งตัว (เดิมลบทุกพิกเซลที่สีเหมือนมุมรูป → เสื้อขาวหายหมด)
   const at = (x: number, y: number) => (y * w + x) * 4
   const corners = [at(1, 1), at(w - 2, 1), at(1, h - 2), at(w - 2, h - 2)]
   const bg = [0, 1, 2].map((c) => corners.reduce((s, i) => s + d[i + c], 0) / 4)
-  const out = new Float32Array(w * h)
-  for (let i = 0; i < w * h; i++) {
-    const j = i * 4
-    const dist = Math.hypot(d[j] - bg[0], d[j + 1] - bg[1], d[j + 2] - bg[2])
-    out[i] = Math.min(1, Math.max(0, (dist - 28) / 40)) * (d[j + 3] / 255)
+  const distBg = (i: number) => Math.hypot(d[i * 4] - bg[0], d[i * 4 + 1] - bg[1], d[i * 4 + 2] - bg[2])
+  const step = (a: number, b: number) =>
+    Math.hypot(d[a * 4] - d[b * 4], d[a * 4 + 1] - d[b * 4 + 1], d[a * 4 + 2] - d[b * 4 + 2])
+  const isBg = new Uint8Array(w * h)
+  const queue: number[] = []
+  const seed = (i: number) => {
+    if (!isBg[i] && (distBg(i) < 14 || d[i * 4 + 3] < 20)) {
+      isBg[i] = 1
+      queue.push(i)
+    }
   }
+  for (let x = 0; x < w; x++) { seed(x); seed((h - 1) * w + x) }
+  for (let y = 0; y < h; y++) { seed(y * w); seed(y * w + w - 1) }
+  for (let q = 0; q < queue.length; q++) {
+    const i = queue[q]
+    const x = i % w, y = (i - x) / w
+    const nb = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]
+    for (const n of nb) {
+      if (n < 0 || isBg[n]) continue
+      if (d[n * 4 + 3] < 20 || (distBg(n) < 14 && step(i, n) < 10)) {
+        isBg[n] = 1
+        queue.push(n)
+      }
+    }
+  }
+  const out = new Float32Array(w * h)
+  for (let i = 0; i < w * h; i++) out[i] = isBg[i] ? 0 : d[i * 4 + 3] / 255
   return out
 }
 
