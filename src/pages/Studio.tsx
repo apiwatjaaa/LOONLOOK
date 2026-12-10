@@ -4,7 +4,6 @@ import ColorPicker from '../components/ColorPicker'
 import GarmentIcon from '../components/GarmentIcon'
 import GarmentPicker from '../components/GarmentPicker'
 import type { MannequinItem } from '../components/MannequinLayers'
-import PatternCanvas from '../components/PatternCanvas'
 import PatternPicker from '../components/PatternPicker'
 import Stage, { type CompareVariant } from '../components/Stage'
 import type { Piece } from '../three/mannequinScene'
@@ -140,7 +139,6 @@ function Studio() {
   const [previewBitmaps, setPreviewBitmaps] = useState<Partial<Record<GarmentSlot, ImageBitmap | null>>>({})
   const [savedCount, setSavedCount] = useState(0)
   const [message, setMessage] = useState('')
-  const [drawingSlot, setDrawingSlot] = useState<GarmentSlot | null>(null)
   const [activeSlot, setActiveSlot] = useState<GarmentSlot>(STUDIO_SLOTS[0])
   const [presetName, setPresetName] = useState<string | null>(null)
   const [compareOpen, setCompareOpen] = useState(false)
@@ -223,7 +221,7 @@ function Studio() {
   function applyCustomPattern(slot: GarmentSlot, src: string, name: string, description: string, layout: PatternLayout) {
     const customPattern: Pattern = { id: `custom-${slot}`, name, description, src }
     setCustomPatterns((prev) => ({ ...prev, [slot]: customPattern }))
-    // รูปที่อัปโหลด → เริ่มเป็น "ใช้รูปเสื้อทั้งตัว" / ลายที่วาดเอง → ปูซ้ำ (สลับได้ในหัวข้อจัดวางลาย)
+    // รูปที่อัปโหลด → เริ่มเป็น "ใช้รูปเสื้อทั้งตัว" (สลับได้ในหัวข้อจัดวางลาย)
     // รูปใหม่เริ่มตรง ขนาดปกติ (ไม่ใช้ค่าหมุน/ขนาดที่ค้างจากลายเดิมหรือการสุ่ม)
     updateSlot(slot, { patternId: customPattern.id, layout, rotation: 0, scale: 1 })
   }
@@ -480,23 +478,7 @@ function Studio() {
                     }}
                   />
                 </label>
-                <button
-                  type="button"
-                  onClick={() => setDrawingSlot(drawingSlot === activeSlot ? null : activeSlot)}
-                  className={`btn h-9 px-4 text-xs ${drawingSlot === activeSlot ? 'btn-primary' : 'btn-secondary'}`}
-                >
-                  วาดลายเอง
-                </button>
               </div>
-              {drawingSlot === activeSlot && (
-                <PatternCanvas
-                  onSave={(dataUrl) => {
-                    applyCustomPattern(activeSlot, dataUrl, 'ลายที่วาดเอง', 'ลายผ้าที่วาดเองในสตูดิโอ', 'repeat')
-                    setDrawingSlot(null)
-                  }}
-                  onCancel={() => setDrawingSlot(null)}
-                />
-              )}
             </Section>
 
             <Section no="03" title="สีผ้า">
