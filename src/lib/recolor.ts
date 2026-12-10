@@ -38,6 +38,25 @@ type Opts = {
   mirror?: boolean // ภาพจะถูกกลับด้านตอนแสดง → กลับรูปสกรีนไว้ก่อน ให้อ่านออกตรง
 }
 
+/**
+ * ตำแหน่งรูปเสื้อทั้งตัวบนตัวคน (ใช้ทั้งตอนวาด และตอนหาเส้นแบ่งเสื้อ/กางเกง)
+ * ลำตัวเสื้อ (ใต้แขน) กว้าง ≈ 1.05 เท่าระยะข้อต่อไหล่ · คอเสื้ออยู่เหนือแนวไหล่ 0.28 เท่าระยะไหล่
+ */
+function shirtPlace(lm: Landmark[], w: number, h: number, shirt: NonNullable<Fabric['shirt']>) {
+  const sR = { x: lm[12].x * w, y: lm[12].y * h }
+  const sL = { x: lm[11].x * w, y: lm[11].y * h }
+  const shoulder = Math.hypot(sL.x - sR.x, sL.y - sR.y)
+  const k = ((shoulder * 1.05) / shirt.cut.torsoW) * shirt.scale
+  const angle = Math.atan2(sL.y - sR.y, sL.x - sR.x)
+  const x = (sR.x + sL.x) / 2
+  const y = (sR.y + sL.y) / 2
+  const top = -shoulder * 0.28
+  // ชายเสื้อ (ในภาพ) = จุดกลางไหล่ + (คอเสื้อ + ความยาวรูปเสื้อ) ตามแนวลำตัวที่เอียง
+  // (×0.97 = ขึ้นมานิดนึง ให้กางเกงทับขอบล่างรูปที่มักมีเศษกางเกงในรูปต้นฉบับติดมา)
+  const len = top + shirt.cut.canvas.height * k * 0.97
+  return { x, y, angle, k, top, hemY: y + len * Math.cos(angle) }
+}
+
 /** คืน canvas ลายผ้าที่ย้อมแล้ว (โปร่งใสนอกเสื้อผ้า) ขนาด w×h */
 export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, strength = 0.9, mirror = false }: Opts) {
   const prep = (c: HTMLCanvasElement) => {
@@ -75,6 +94,12 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
       } else {
         const torso = Math.hypot((hR.x + hL.x) / 2 - center.x, (hR.y + hL.y) / 2 - center.y)
         waist = [{ x: hR.x, y: hR.y - torso * 0.02 }, { x: hL.x, y: hL.y - torso * 0.02 }]
+        // รูปเสื้อทั้งตัว (เช่น เสื้อบอล) ยาวเลยสะโพก → เลื่อนเส้นแบ่งลงไปที่ชายเสื้อในรูป
+        // ไม่งั้นส่วนล่างของเสื้อจริงจะถูกย้อมเป็นกางเกง (เห็นเป็นแถบสีกางเกงที่ชายเสื้อ)
+        if (top?.shirt) {
+          const dy = shirtPlace(lm, w, h, top.shirt).hemY - (waist[0].y + waist[1].y) / 2
+          if (dy > 0) waist = [{ x: waist[0].x, y: waist[0].y + dy }, { x: waist[1].x, y: waist[1].y + dy }]
+        }
       }
     }
   }
@@ -102,20 +127,18 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
   const fill = (fab: Fabric, part: 'top' | 'bottom') => {
     if (fab.shirt && lm) {
       // รูปเสื้อทั้งตัว: ลำตัวเสื้อ (ใต้แขน) กว้าง ≈ 1.05 เท่าระยะข้อต่อไหล่ คอเสื้ออยู่เหนือไหล่เล็กน้อย
-      const { cut, scale } = fab.shirt
+      const { cut } = fab.shirt
       fctx.fillStyle = cut.bg
       fctx.fillRect(0, 0, w, h)
-      const sR = { x: lm[12].x * w, y: lm[12].y * h }
-      const sL = { x: lm[11].x * w, y: lm[11].y * h }
-      const shoulder = Math.hypot(sL.x - sR.x, sL.y - sR.y)
-      const k = ((shoulder * 1.05) / cut.torsoW) * scale
+      const at = shirtPlace(lm, w, h, fab.shirt)
+      const k = at.k
       fctx.save()
-      fctx.translate((sR.x + sL.x) / 2, (sR.y + sL.y) / 2)
-      fctx.rotate(Math.atan2(sL.y - sR.y, sL.x - sR.x))
+      fctx.translate(at.x, at.y)
+      fctx.rotate(at.angle)
       // กล้องหน้าแสดงแบบกระจก → กลับรูปไว้ก่อน ตัวหนังสือบนเสื้อจะอ่านออกตรง
       // (ภาพที่ไม่กลับ: ไหล่ซ้ายคนอยู่ขวาภาพ = มองหน้าคนตรง ๆ จึงวางรูปเสื้อตามปกติ)
       if (mirror) fctx.scale(-1, 1)
-      fctx.drawImage(cut.canvas, -cut.cx * k, -shoulder * 0.28, cut.canvas.width * k, cut.canvas.height * k)
+      fctx.drawImage(cut.canvas, -cut.cx * k, at.top, cut.canvas.width * k, cut.canvas.height * k)
       fctx.restore()
       return
     }
