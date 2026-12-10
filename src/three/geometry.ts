@@ -187,54 +187,124 @@ export function addRibbon(m: Mesh, path: (t: number) => { p: Vec3; side: Vec3 },
 
 // ---------------- หุ่น ----------------
 
-export const TORSO: Section[] = [
-  { y: 0.8, rx: 0.13, rz: 0.1 },
-  { y: 0.88, rx: 0.172, rz: 0.118 },
-  { y: 0.98, rx: 0.158, rz: 0.106 },
-  { y: 1.06, rx: 0.128, rz: 0.092 },
-  { y: 1.18, rx: 0.145, rz: 0.104, cz: 0.004 },
-  { y: 1.28, rx: 0.165, rz: 0.116, cz: 0.01 },
-  { y: 1.35, rx: 0.182, rz: 0.106, cz: 0.004 },
-  { y: 1.405, rx: 0.172, rz: 0.088 },
-  { y: 1.44, rx: 0.1, rz: 0.066 },
-  { y: 1.47, rx: 0.056, rz: 0.05 },
-  { y: 1.57, rx: 0.048, rz: 0.046 },
-]
+// รูปร่างหุ่น: ผู้หญิง / ผู้ชาย (ความสูงช่วงต่าง ๆ เท่ากัน ชุดทุกแบบจึงใช้ได้ทั้งสองแบบ)
+export type BodyType = 'female' | 'male'
 
-const HEAD: Section[] = [
-  { y: 1.55, rx: 0.001, rz: 0.001 },
-  { y: 1.575, rx: 0.06, rz: 0.07 },
-  { y: 1.63, rx: 0.085, rz: 0.097, cz: 0.006 },
-  { y: 1.69, rx: 0.09, rz: 0.102, cz: 0.004 },
-  { y: 1.745, rx: 0.08, rz: 0.09 },
-  { y: 1.785, rx: 0.05, rz: 0.056 },
-  { y: 1.802, rx: 0.001, rz: 0.001 },
-]
+type BodyShape = {
+  torso: Section[]
+  head: Section[]
+  hips: Section[] // ช่วงเอว→สะโพก (ใช้กับกระโปรง/กางเกง/ชายเสื้อ)
+  arm: (side: 1 | -1) => Vec3[]
+  armR: number[]
+  leg: (side: 1 | -1) => Vec3[]
+  legR: number[]
+}
 
-export const ARM = (side: 1 | -1): Vec3[] => [
-  [side * 0.168, 1.4, 0],
-  [side * 0.2, 1.37, 0],
-  [side * 0.228, 1.1, -0.012],
-  [side * 0.246, 0.85, 0.012],
-  [side * 0.25, 0.76, 0.02],
-]
-export const ARM_R = [0.052, 0.05, 0.036, 0.028, 0.02]
+const FEMALE: BodyShape = {
+  torso: [
+    { y: 0.8, rx: 0.13, rz: 0.1 },
+    { y: 0.88, rx: 0.172, rz: 0.118 },
+    { y: 0.98, rx: 0.158, rz: 0.106 },
+    { y: 1.06, rx: 0.128, rz: 0.092 },
+    { y: 1.18, rx: 0.145, rz: 0.104, cz: 0.004 },
+    { y: 1.28, rx: 0.165, rz: 0.116, cz: 0.01 },
+    { y: 1.35, rx: 0.182, rz: 0.106, cz: 0.004 },
+    { y: 1.405, rx: 0.172, rz: 0.088 },
+    { y: 1.44, rx: 0.1, rz: 0.066 },
+    { y: 1.47, rx: 0.056, rz: 0.05 },
+    { y: 1.57, rx: 0.048, rz: 0.046 },
+  ],
+  head: [
+    { y: 1.55, rx: 0.001, rz: 0.001 },
+    { y: 1.575, rx: 0.06, rz: 0.07 },
+    { y: 1.63, rx: 0.085, rz: 0.097, cz: 0.006 },
+    { y: 1.69, rx: 0.09, rz: 0.102, cz: 0.004 },
+    { y: 1.745, rx: 0.08, rz: 0.09 },
+    { y: 1.785, rx: 0.05, rz: 0.056 },
+    { y: 1.802, rx: 0.001, rz: 0.001 },
+  ],
+  hips: [
+    { y: 1.075, rx: 0.135, rz: 0.096 },
+    { y: 0.98, rx: 0.165, rz: 0.112 },
+    { y: 0.89, rx: 0.18, rz: 0.124 },
+  ],
+  arm: (side) => [
+    [side * 0.168, 1.4, 0],
+    [side * 0.2, 1.37, 0],
+    [side * 0.228, 1.1, -0.012],
+    [side * 0.246, 0.85, 0.012],
+    [side * 0.25, 0.76, 0.02],
+  ],
+  armR: [0.052, 0.05, 0.036, 0.028, 0.02],
+  leg: (side) => [
+    [side * 0.086, 0.9, 0],
+    [side * 0.084, 0.47, 0.01],
+    [side * 0.078, 0.09, -0.006],
+    [side * 0.078, 0.03, 0.06],
+  ],
+  legR: [0.09, 0.055, 0.036, 0.03],
+}
 
-export const LEG = (side: 1 | -1): Vec3[] => [
-  [side * 0.086, 0.9, 0],
-  [side * 0.084, 0.47, 0.01],
-  [side * 0.078, 0.09, -0.006],
-  [side * 0.078, 0.03, 0.06],
-]
-export const LEG_R = [0.09, 0.055, 0.036, 0.03]
+// ผู้ชาย: ไหล่กว้าง อกแบน เอวตรง (ไม่คอด) สะโพกแคบ แขน/คอหนากว่า
+const MALE: BodyShape = {
+  torso: [
+    { y: 0.8, rx: 0.135, rz: 0.1 },
+    { y: 0.88, rx: 0.152, rz: 0.108 },
+    { y: 0.98, rx: 0.152, rz: 0.104 },
+    { y: 1.06, rx: 0.158, rz: 0.102 },
+    { y: 1.18, rx: 0.178, rz: 0.11, cz: 0.002 },
+    { y: 1.28, rx: 0.205, rz: 0.118, cz: 0.006 },
+    { y: 1.35, rx: 0.228, rz: 0.112, cz: 0.004 },
+    { y: 1.405, rx: 0.218, rz: 0.094 },
+    { y: 1.44, rx: 0.13, rz: 0.076 },
+    { y: 1.47, rx: 0.07, rz: 0.062 },
+    { y: 1.57, rx: 0.062, rz: 0.056 },
+  ],
+  head: [
+    { y: 1.55, rx: 0.001, rz: 0.001 },
+    { y: 1.575, rx: 0.068, rz: 0.074 },
+    { y: 1.63, rx: 0.088, rz: 0.099, cz: 0.006 },
+    { y: 1.69, rx: 0.091, rz: 0.103, cz: 0.004 },
+    { y: 1.745, rx: 0.083, rz: 0.092 },
+    { y: 1.785, rx: 0.054, rz: 0.06 },
+    { y: 1.802, rx: 0.001, rz: 0.001 },
+  ],
+  hips: [
+    { y: 1.075, rx: 0.158, rz: 0.104 },
+    { y: 0.98, rx: 0.164, rz: 0.11 },
+    { y: 0.89, rx: 0.178, rz: 0.12 }, // ต้องกว้างกว่าโคนขา (0.088 + 0.092) ไม่งั้นขาทะลุกระโปรง
+  ],
+  arm: (side) => [
+    [side * 0.212, 1.4, 0],
+    [side * 0.252, 1.365, 0],
+    [side * 0.278, 1.1, -0.012],
+    [side * 0.294, 0.85, 0.012],
+    [side * 0.298, 0.76, 0.02],
+  ],
+  armR: [0.066, 0.064, 0.045, 0.034, 0.024],
+  leg: (side) => [
+    [side * 0.088, 0.9, 0],
+    [side * 0.087, 0.47, 0.01],
+    [side * 0.082, 0.09, -0.006],
+    [side * 0.082, 0.03, 0.06],
+  ],
+  legR: [0.092, 0.059, 0.04, 0.033],
+}
 
-export function buildMannequin(): Mesh {
+// รูปร่างที่กำลังใช้สร้าง mesh (ตั้งก่อนสร้างหุ่น/ชุดทุกครั้ง)
+let B: BodyShape = FEMALE
+const setBodyShape = (type: BodyType) => {
+  B = type === 'male' ? MALE : FEMALE
+}
+
+export function buildMannequin(type: BodyType = 'female'): Mesh {
+  setBodyShape(type)
   const m = newMesh()
-  addLoft(m, TORSO, 0.8, 1.57, { rows: 70 })
-  addLoft(m, HEAD, 1.55, 1.802, { rows: 30, cols: 48 })
+  addLoft(m, B.torso, 0.8, 1.57, { rows: 70 })
+  addLoft(m, B.head, 1.55, 1.802, { rows: 30, cols: 48 })
   for (const s of [1, -1] as const) {
-    addTube(m, ARM(s), ARM_R, { rows: 50 })
-    addTube(m, LEG(s), LEG_R, { rows: 60 })
+    addTube(m, B.arm(s), B.armR, { rows: 50 })
+    addTube(m, B.leg(s), B.legR, { rows: 60 })
   }
   computeNormals(m)
   return m
@@ -249,23 +319,23 @@ const pick = (s: Section, add: number) => ({ rx: s.rx + add, rz: s.rz + add })
 function torsoGarment(yEnd: number, grow: number, neck: Section, sleeve: number, sleeveFlare = 0.012, hemFlare = 0.02): Mesh {
   const m = newMesh()
   // ลำตัวเสื้อ: ใช้ทรงลำตัวหุ่น + ระยะห่าง, ช่วงล่างบานออกเล็กน้อย, คอเสื้อเปิดตาม neck
-  const body = TORSO.filter((s) => s.y < neck.y - 0.01).map((s) => ({ ...s }))
+  const body = B.torso.filter((s) => s.y < neck.y - 0.01).map((s) => ({ ...s }))
   body.push(neck)
   // ช่วงเอวลงไป: ชายเสื้อต้องคลุมทับกระโปรง/กางเกงได้ (ไม่ให้ผ้าสองชั้นซ้อนที่ระยะเดียวกัน)
   for (const sec of body) {
     if (sec.y < 1.09) {
-      const h = sectionAt(HIPS, sec.y)
+      const h = sectionAt(B.hips, sec.y)
       sec.rx = Math.max(sec.rx, h.rx + 0.026)
       sec.rz = Math.max(sec.rz, h.rz + 0.026)
     }
   }
-  const hem = sectionAt(yEnd < 1.09 ? HIPS : TORSO, yEnd)
+  const hem = sectionAt(yEnd < 1.09 ? B.hips : B.torso, yEnd)
   const extra = yEnd < 1.09 ? 0.026 : 0
   body.push({ y: yEnd - 0.001, rx: hem.rx + extra + hemFlare, rz: hem.rz + extra + hemFlare * 0.8 })
-  if (yEnd < 1.09) body.push({ y: 1.09, ...pick(sectionAt(HIPS, 1.075), 0.026) })
+  if (yEnd < 1.09) body.push({ y: 1.09, ...pick(sectionAt(B.hips, 1.075), 0.026) })
   addLoft(m, body, yEnd, neck.y, { grow, rows: 60 })
   if (sleeve > 0) {
-    for (const s of [1, -1] as const) addTube(m, ARM(s), ARM_R, { t0: 0.02, t1: sleeve, grow: grow + 0.006, flare: sleeveFlare })
+    for (const s of [1, -1] as const) addTube(m, B.arm(s), B.armR, { t0: 0.02, t1: sleeve, grow: grow + 0.006, flare: sleeveFlare })
   }
   computeNormals(m)
   return m
@@ -278,18 +348,14 @@ function waistDown(sections: Section[], yEnd: number, grow = 0.016, wave = 0): M
   return m
 }
 
-const HIPS: Section[] = [
-  { y: 1.075, rx: 0.135, rz: 0.096 },
-  { y: 0.98, rx: 0.165, rz: 0.112 },
-  { y: 0.89, rx: 0.18, rz: 0.124 },
-]
 
 function pants(legRadii: number[], yEnd: number): Mesh {
   const m = newMesh()
-  addLoft(m, [...HIPS, { y: 0.82, rx: 0.19, rz: 0.13 }], 0.82, 1.075, { grow: 0.016, rows: 30 })
+  // ลงไปถึง 0.77 ให้คลุมก้นลำตัวหุ่น (0.8) ไม่ให้โผล่เป็นแถบตรงเป้า
+  addLoft(m, [...B.hips, { y: 0.82, rx: 0.19, rz: 0.13 }, { y: 0.77, rx: 0.17, rz: 0.125 }], 0.77, 1.075, { grow: 0.016, rows: 32 })
   const total = 0.9 - 0.03
   const t1 = Math.min(1, (0.9 - yEnd) / total)
-  for (const s of [1, -1] as const) addTube(m, LEG(s), legRadii, { t0: 0, t1, rows: 50 })
+  for (const s of [1, -1] as const) addTube(m, B.leg(s), legRadii, { t0: 0, t1, rows: 50 })
   computeNormals(m)
   return m
 }
@@ -302,7 +368,7 @@ function sash(): Mesh {
     (t) => {
       const y = 1.41 - t * 0.5
       const a = 0.62 - t * 1.5 // มุมรอบตัว (0 = ด้านหน้า)
-      const s = sectionAt(TORSO, y)
+      const s = sectionAt(B.torso, y)
       const g = 0.058
       const p: Vec3 = [(s.rx + g) * Math.sin(a), y, (s.cz ?? 0) + (s.rz + g) * Math.cos(a)]
       return { p, side: [0.84, -0.54, 0] }
@@ -335,7 +401,7 @@ function scarf(): Mesh {
       m,
       (t) => {
         const y = 1.44 - t * len
-        const s = sectionAt(TORSO, y)
+        const s = sectionAt(B.torso, y)
         return { p: [x + t * 0.02, y, (s.cz ?? 0) + s.rz + 0.045 + Math.sin(t * 3) * 0.008], side: [1, 0, 0] }
       },
       0.06,
@@ -348,7 +414,7 @@ function scarf(): Mesh {
 
 function belt(): Mesh {
   const m = newMesh()
-  addLoft(m, HIPS, 1.03, 1.075, { grow: 0.034, rows: 6 })
+  addLoft(m, B.hips, 1.03, 1.075, { grow: 0.034, rows: 6 })
   computeNormals(m)
   return m
 }
@@ -356,7 +422,8 @@ function belt(): Mesh {
 const CREW: Section = { y: 1.455, rx: 0.088, rz: 0.072 }
 
 // garmentId → ทรง 3 มิติ (fold = ความลึกรอยพับของผ้า)
-export function buildGarment(id: string): GarmentKind | null {
+export function buildGarment(id: string, type: BodyType = 'female'): GarmentKind | null {
+  setBodyShape(type)
   switch (id) {
     case 'top-temp':
       return { mesh: torsoGarment(0.93, 0.014, CREW, 0.3, 0.02), fold: 0.12 }
@@ -369,14 +436,14 @@ export function buildGarment(id: string): GarmentKind | null {
     case 'top-jacket':
       return { mesh: torsoGarment(0.84, 0.032, { y: 1.455, rx: 0.1, rz: 0.084 }, 0.88, 0.014, 0.03), fold: 0.16 }
     case 'bottom-temp':
-      return { mesh: waistDown([...HIPS, { y: 0.5, rx: 0.29, rz: 0.24 }], 0.5, 0.016, 0.035), fold: 0.28 }
+      return { mesh: waistDown([...B.hips, { y: 0.5, rx: 0.29, rz: 0.24 }], 0.5, 0.016, 0.035), fold: 0.28 }
     case 'bottom-pencil':
       return {
-        mesh: waistDown([...HIPS, { y: 0.72, rx: 0.17, rz: 0.12 }, { y: 0.5, rx: 0.155, rz: 0.11 }], 0.5),
+        mesh: waistDown([...B.hips, { y: 0.72, rx: 0.17, rz: 0.12 }, { y: 0.5, rx: 0.155, rz: 0.11 }], 0.5),
         fold: 0.08,
       }
     case 'bottom-midi':
-      return { mesh: waistDown([...HIPS, { y: 0.26, rx: 0.33, rz: 0.28 }], 0.26, 0.016, 0.05), fold: 0.3 }
+      return { mesh: waistDown([...B.hips, { y: 0.26, rx: 0.33, rz: 0.28 }], 0.26, 0.016, 0.05), fold: 0.3 }
     case 'bottom-wide':
       return { mesh: pants([0.1, 0.098, 0.112, 0.125], 0.05), fold: 0.2 }
     case 'bottom-shorts':

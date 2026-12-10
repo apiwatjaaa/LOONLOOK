@@ -1,7 +1,7 @@
 import { makePrintCanvas } from '../lib/print'
 import { getShirtCut, shirtOnSquare } from '../lib/shirtCut'
 import type { PatternLayout, SlotConfig } from '../store/useOutfit'
-import { buildGarment, buildMannequin, type Mesh } from './geometry'
+import { buildGarment, buildMannequin, type BodyType, type Mesh } from './geometry'
 
 /**
  * ฉาก 3 มิติของสตูดิโอ (WebGL2 ล้วน)
@@ -13,6 +13,7 @@ export type Piece = { slot: string; garmentId: string; patternSrc: string; confi
 
 export type SceneApi = {
   setPieces: (pieces: Piece[]) => void
+  setBody: (type: BodyType) => void // หุ่นผู้หญิง / ผู้ชาย
   setView: (yaw: number) => void
   zoomBy: (factor: number) => void
   setAutoRotate: (on: boolean) => void
@@ -226,12 +227,24 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
     return { vao, count: m.idx.length, buffers }
   }
 
-  const body = upload(buildMannequin())
+  // หุ่นแต่ละแบบสร้างครั้งเดียวแล้วเก็บไว้ (สลับไปมาได้ทันที)
+  let bodyType: BodyType = 'female'
+  const bodies = new Map<BodyType, Gpu>()
+  const getBody = () => {
+    let b = bodies.get(bodyType)
+    if (!b) {
+      b = upload(buildMannequin(bodyType))
+      bodies.set(bodyType, b)
+    }
+    return b
+  }
   type Box = { cx: number; cy: number; w: number; h: number }
   const garmentCache = new Map<string, { gpu: Gpu; fold: number; box: Box } | null>()
-  const getGarment = (id: string) => {
+  const getGarment = (garmentId: string) => {
+    // ชุดสร้างตามรูปร่างหุ่น → เก็บแยกตามแบบหุ่น
+    const id = `${bodyType}:${garmentId}`
     if (!garmentCache.has(id)) {
-      const g = buildGarment(id)
+      const g = buildGarment(garmentId, bodyType)
       // กรอบของชิ้น (มองจากด้านหน้า) ใช้วางลายเดียวให้อยู่กลางชิ้น
       let box: Box = { cx: 0, cy: 0, w: 1, h: 1 }
       if (g) {
@@ -411,7 +424,7 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
     gl.uniform1f(U.fold, 0)
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, grey)
-    drawGpu(body)
+    drawGpu(getBody())
 
     // ชุด: ท่อนล่าง → ท่อนบน → เครื่องประดับ (ชั้นนอกสุดวาดหลังสุด)
     gl.uniform1i(U.mode, 1)
@@ -456,6 +469,11 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
       pieces = next
       dirty = true
     },
+    setBody(type) {
+      if (type === bodyType) return
+      bodyType = type
+      dirty = true
+    },
     setView(yaw) {
       // หมุนไปมุมที่ใกล้ที่สุด
       const k = Math.round((cam.targetYaw - yaw) / (Math.PI * 2))
@@ -483,7 +501,7 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
       canvas.removeEventListener('pointerup', onUp)
       canvas.removeEventListener('pointercancel', onUp)
       canvas.removeEventListener('wheel', onWheel)
-      const all = [body, ...[...garmentCache.values()].filter((g): g is { gpu: Gpu; fold: number; box: Box } => !!g).map((g) => g.gpu)]
+      const all = [...bodies.values(), ...[...garmentCache.values()].filter((g): g is { gpu: Gpu; fold: number; box: Box } => !!g).map((g) => g.gpu)]
       for (const g of all) {
         g.buffers.forEach((b) => gl.deleteBuffer(b))
         gl.deleteVertexArray(g.vao)

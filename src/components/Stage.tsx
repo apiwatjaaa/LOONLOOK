@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { Piece, SceneApi } from '../three/mannequinScene'
 import Mannequin3D from './Mannequin3D'
+import type { BodyType } from '../three/geometry'
 import MannequinLayers, { type MannequinItem } from './MannequinLayers'
 
 export type CompareVariant = {
@@ -61,6 +62,13 @@ function Stage({
   const [no3d, setNo3d] = useState(false)
   const [view, setView] = useState('angle')
   const [spin, setSpin] = useState(true)
+  // หุ่นผู้หญิง / ผู้ชาย (จำไว้ในเครื่อง เปิดครั้งหน้ายังเป็นแบบเดิม)
+  const [body, setBody] = useState<BodyType>(() =>
+    localStorage.getItem('longlook-body') === 'male' ? 'male' : 'female',
+  )
+  useEffect(() => {
+    localStorage.setItem('longlook-body', body)
+  }, [body])
   const use3d = !no3d && !compareOpen
 
   useEffect(() => {
@@ -154,7 +162,7 @@ function Stage({
                       <MannequinLayers items={variant.items} />
                     </div>
                   ) : (
-                    <Mannequin3D pieces={variant.pieces} compact className="absolute inset-0 h-full w-full" />
+                    <Mannequin3D pieces={variant.pieces} body={body} compact className="absolute inset-0 h-full w-full" />
                   )}
                 </div>
                 <div className="flex flex-col items-center gap-2 border-t border-black/5 px-2 py-3">
@@ -190,6 +198,7 @@ function Stage({
             />
             <Mannequin3D
               pieces={pieces}
+              body={body}
               className="absolute inset-0 h-full w-full"
               onReady={(api) => {
                 sceneApi.current = api
@@ -255,6 +264,27 @@ function Stage({
             <button type="button" aria-label="ซูมออก" onClick={() => sceneApi.current?.zoomBy(1.22)} className="h-7 w-7 rounded-full text-sm text-ink hover:bg-black/5">
               −
             </button>
+          </div>
+          {/* เลือกหุ่น */}
+          <div className="flex gap-1 rounded-full border border-white/60 bg-white/65 p-1 backdrop-blur-md">
+            {(
+              [
+                ['female', 'หุ่นหญิง'],
+                ['male', 'หุ่นชาย'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={body === id}
+                onClick={() => setBody(id)}
+                className={`rounded-full px-3 py-1.5 text-[11px] transition-colors ${
+                  body === id ? 'bg-ink text-white' : 'text-ink hover:bg-black/5'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
       )}
