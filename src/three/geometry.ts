@@ -337,7 +337,7 @@ function torsoGarment(yEnd: number, grow: number, neck: Section, sleeve: number,
   if (yEnd < 1.09) body.push({ y: 1.09, ...pick(sectionAt(B.hips, 1.075), 0.026) })
   addLoft(m, body, yEnd, neck.y, { grow, rows: 60 })
   if (sleeve > 0) {
-    for (const s of [1, -1] as const) addTube(m, B.arm(s), B.armR, { t0: 0.02, t1: sleeve, grow: grow + 0.006, flare: sleeveFlare })
+    for (const s of [1, -1] as const) addTube(m, B.arm(s), B.armR, { t0: 0, t1: sleeve, grow: grow + 0.006, flare: sleeveFlare })
   }
   computeNormals(m)
   return m

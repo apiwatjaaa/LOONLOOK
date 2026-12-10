@@ -271,6 +271,7 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
   const texCache = new Map<string, WebGLTexture>()
   // สัดส่วนรูปเสื้อ (กว้าง/สูง) ของโหมดรูปเสื้อทั้งตัว ใช้คำนวณขนาดบนหุ่น
   const shirtAspect = new Map<string, number>()
+  const shirtNeck = new Map<string, number>() // คอเสื้ออยู่ที่สัดส่วนเท่าไรของความสูงรูป
   const getTexture = (src: string, layout: PatternLayout = 'repeat'): WebGLTexture => {
     const single = layout !== 'repeat'
     const key = `${layout}:${src}`
@@ -291,6 +292,7 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
           .then((cut) => {
             if (disposed) return
             shirtAspect.set(src, cut.canvas.width / cut.canvas.height)
+            shirtNeck.set(src, cut.neckY / cut.canvas.height)
             gl.bindTexture(gl.TEXTURE_2D, tex)
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, shirtOnSquare(cut))
             gl.generateMipmap(gl.TEXTURE_2D)
@@ -442,7 +444,9 @@ export function createMannequinScene(canvas: HTMLCanvasElement): SceneApi | null
         const aspect = shirtAspect.get(p.patternSrc) ?? 0.75
         const imgW = g.box.w * 0.92 * scale
         const side = Math.max(imgW, imgW / aspect) // ด้านของผืนจัตุรัสที่รูปวางอยู่
-        const top = g.box.cy + g.box.h / 2 + g.box.h * 0.04
+        // ยกรูปขึ้นให้ "คอเสื้อในรูป" ตรงกับคอเสื้อบนหุ่น (ขอบบนชิ้น) — ไหล่เสื้อที่สูงกว่าคอจะอยู่เหนือขอบไป
+        const neck = (shirtNeck.get(p.patternSrc) ?? 0) * (imgW / aspect)
+        const top = g.box.cy + g.box.h / 2 + neck + g.box.h * 0.01
         gl.uniform3f(U.print, g.box.cx, top - side / 2, side)
       } else {
         // ลายเดียว ≈ 60% ของด้านที่สั้นกว่าของชิ้น

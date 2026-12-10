@@ -12,6 +12,7 @@ export type ShirtCut = {
   bg: string // สีหลักของเสื้อ ใช้เติมส่วนที่รูปไม่ครอบคลุม
   torsoW: number // ความกว้างลำตัวเสื้อ (พิกเซลใน canvas) ช่วงใต้แขน
   cx: number // แกนกลางลำตัวเสื้อ (พิกเซลใน canvas)
+  neckY: number // ขอบบนคอเสื้อข้างคอ (พิกเซลใน canvas) ใช้วางคอเสื้อให้ตรงคอหุ่น
 }
 
 const MAX = 512
@@ -254,12 +255,21 @@ async function cutShirt(src: string): Promise<ShirtCut> {
   }
   const cutH = y1 - y0 + 1
 
+  // 5.2) หาคอเสื้อ: ขอบบนของเสื้อที่ข้างคอ (ห่างแกนกลาง 12% ของลำตัวทั้งซ้าย/ขวา)
+  // ไหล่เสื้อมักสูงกว่าคอเสื้อ ถ้าวางขอบบนรูปไว้ที่คอหุ่น คอเสื้อจะตกลงไปต่ำกว่าคอ
+  const firstRow = (x: number) => {
+    x = Math.round(Math.min(x1, Math.max(x0, x)))
+    for (let y = y0; y < y0 + cutH * 0.35; y++) if (alpha[y * w + x] > 0.5) return y - y0
+    return 0
+  }
+  const neckY = (firstRow(x0 + cx - torsoW * 0.12) + firstRow(x0 + cx + torsoW * 0.12)) / 2
+
   // 6) ครอปให้เหลือเฉพาะตัวเสื้อ
   const canvas = document.createElement('canvas')
   canvas.width = x1 - x0 + 1
   canvas.height = cutH
   canvas.getContext('2d')?.drawImage(work, x0, y0, canvas.width, cutH, 0, 0, canvas.width, cutH)
-  return { canvas, bg, torsoW, cx }
+  return { canvas, bg, torsoW, cx, neckY }
 }
 
 /**
