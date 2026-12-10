@@ -207,8 +207,10 @@ const FEMALE: BodyShape = {
     { y: 0.98, rx: 0.158, rz: 0.106 },
     { y: 1.06, rx: 0.128, rz: 0.092 },
     { y: 1.18, rx: 0.145, rz: 0.104, cz: 0.004 },
-    { y: 1.28, rx: 0.165, rz: 0.116, cz: 0.01 },
-    { y: 1.35, rx: 0.182, rz: 0.106, cz: 0.004 },
+    { y: 1.23, rx: 0.155, rz: 0.118, cz: 0.014 },
+    { y: 1.28, rx: 0.165, rz: 0.13, cz: 0.024 }, // หน้าอก (ยื่นมาด้านหน้า)
+    { y: 1.33, rx: 0.178, rz: 0.118, cz: 0.014 },
+    { y: 1.37, rx: 0.18, rz: 0.1, cz: 0.002 },
     { y: 1.405, rx: 0.172, rz: 0.088 },
     { y: 1.44, rx: 0.1, rz: 0.066 },
     { y: 1.47, rx: 0.056, rz: 0.05 },
@@ -432,6 +434,8 @@ export function buildGarment(id: string, type: BodyType = 'female'): GarmentKind
     case 'top-shirt':
       return { mesh: torsoGarment(0.9, 0.018, { y: 1.475, rx: 0.07, rz: 0.062 }, 0.86, 0.01), fold: 0.14 }
     case 'top-tank':
+      // ผู้ชาย = เสื้อกล้ามคลุมไหล่ (คอกลม) / ผู้หญิง = เกาะอก
+      if (B === MALE) return { mesh: torsoGarment(0.95, 0.014, { y: 1.45, rx: 0.115, rz: 0.074 }, 0, 0, 0.01), fold: 0.08 }
       return { mesh: torsoGarment(0.95, 0.012, { y: 1.385, rx: 0.15, rz: 0.08 }, 0), fold: 0.08 }
     case 'top-jacket':
       return { mesh: torsoGarment(0.84, 0.032, { y: 1.455, rx: 0.1, rz: 0.084 }, 0.88, 0.014, 0.03), fold: 0.16 }

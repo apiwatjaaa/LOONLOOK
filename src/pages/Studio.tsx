@@ -8,6 +8,7 @@ import PatternCanvas from '../components/PatternCanvas'
 import PatternPicker from '../components/PatternPicker'
 import Stage, { type CompareVariant } from '../components/Stage'
 import type { Piece } from '../three/mannequinScene'
+import type { BodyType } from '../three/geometry'
 import { FABRIC_COLORS } from '../data/colors'
 import type { Garment, GarmentSlot } from '../data/garments'
 import { garments } from '../data/garments'
@@ -69,10 +70,15 @@ function defaultSlotConfig(slot: GarmentSlot): SlotConfig {
   }
 }
 
-function randomSlotConfig(slot: GarmentSlot): SlotConfig {
+// ชุดที่ไม่สุ่มให้หุ่นผู้ชาย (กระโปรง + เสื้อครอป)
+const SKIRTS = ['bottom-temp', 'bottom-pencil', 'bottom-midi']
+const NOT_FOR_MALE = [...SKIRTS, 'top-crop']
+
+function randomSlotConfig(slot: GarmentSlot, body: BodyType = 'female'): SlotConfig {
   const solid = Math.random() < 0.35
+  const choices = garmentsOfSlot(slot).filter((g) => body === 'female' || !NOT_FOR_MALE.includes(g.id))
   return {
-    garmentId: randomItem(garmentsOfSlot(slot)).id,
+    garmentId: randomItem(choices).id,
     patternId: solid ? SOLID_PATTERN.id : randomItem(patterns).id,
     hue: 0,
     saturation: 100,
@@ -82,6 +88,13 @@ function randomSlotConfig(slot: GarmentSlot): SlotConfig {
     finish: randomItem(FINISHES).id,
     enabled: slot !== 'accessory' || Math.random() < 0.7,
   }
+}
+
+// หุ่นผู้ชายใส่กระโปรงอยู่ → เปลี่ยนเป็นกางเกงขากว้าง (ลาย/สีเดิม)
+function fitBody(outfit: Outfit, body: BodyType): Outfit {
+  const bottom = outfit.bottom
+  if (body !== 'male' || !bottom || !SKIRTS.includes(bottom.garmentId)) return outfit
+  return { ...outfit, bottom: { ...bottom, garmentId: 'bottom-wide' } }
 }
 
 function buildOutfit(make: (slot: GarmentSlot) => SlotConfig): Outfit {
@@ -118,7 +131,9 @@ function Section({ no, title, children, aside }: { no: string; title: string; ch
 }
 
 function Studio() {
-  const [outfit, setOutfit] = useState<Outfit>(() => buildOutfit(defaultSlotConfig))
+  const [outfit, setOutfit] = useState<Outfit>(() =>
+    fitBody(buildOutfit(defaultSlotConfig), localStorage.getItem('longlook-body') === 'male' ? 'male' : 'female'),
+  )
   const historyRef = useRef<Outfit[]>([])
   const [canUndo, setCanUndo] = useState(false)
   const [customPatterns, setCustomPatterns] = useState<Partial<Record<GarmentSlot, Pattern>>>({})
@@ -131,6 +146,17 @@ function Studio() {
   const [compareOpen, setCompareOpen] = useState(false)
   const [compareVariants, setCompareVariants] = useState<CompareVariant[]>([])
   const setStoreOutfit = useOutfitStore((s) => s.setOutfit)
+  // หุ่นผู้หญิง / ผู้ชาย (จำไว้ในเครื่อง เปิดครั้งหน้ายังเป็นแบบเดิม)
+  const [body, setBody] = useState<BodyType>(() =>
+    localStorage.getItem('longlook-body') === 'male' ? 'male' : 'female',
+  )
+
+  function changeBody(next: BodyType) {
+    setBody(next)
+    localStorage.setItem('longlook-body', next)
+    const fitted = fitBody(outfit, next)
+    if (fitted !== outfit) commit(fitted)
+  }
 
   // เปลี่ยนชุดทุกครั้งผ่านฟังก์ชันนี้ → เก็บประวัติไว้กด "ย้อนกลับ" ได้
   function commit(next: Outfit | ((prev: Outfit) => Outfit)) {
@@ -323,14 +349,16 @@ function Studio() {
           canUndo={canUndo}
           onUndo={undo}
           onReset={() => {
-            commit(buildOutfit(defaultSlotConfig))
+            commit(fitBody(buildOutfit(defaultSlotConfig), body))
             setCustomPatterns({})
             setPresetName(null)
           }}
           onRandomize={() => {
-            commit(buildOutfit(randomSlotConfig))
+            commit(buildOutfit((slot) => randomSlotConfig(slot, body)))
             setPresetName('สุ่ม')
           }}
+          body={body}
+          onBodyChange={changeBody}
           compareOpen={compareOpen}
           onToggleCompare={() => setCompareOpen((v) => !v)}
           compareVariants={compareVariants}

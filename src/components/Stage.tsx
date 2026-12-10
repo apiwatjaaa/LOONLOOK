@@ -23,6 +23,8 @@ type Props = {
   onToggleCompare: () => void
   compareVariants: CompareVariant[]
   onApplyCompare: (tint: string | null) => void
+  body: BodyType // หุ่นผู้หญิง / ผู้ชาย
+  onBodyChange: (body: BodyType) => void
 }
 
 function FloorShadow({ className = '' }: { className?: string }) {
@@ -53,6 +55,8 @@ function Stage({
   onToggleCompare,
   compareVariants,
   onApplyCompare,
+  body,
+  onBodyChange,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<HTMLDivElement>(null)
@@ -62,13 +66,6 @@ function Stage({
   const [no3d, setNo3d] = useState(false)
   const [view, setView] = useState('angle')
   const [spin, setSpin] = useState(true)
-  // หุ่นผู้หญิง / ผู้ชาย (จำไว้ในเครื่อง เปิดครั้งหน้ายังเป็นแบบเดิม)
-  const [body, setBody] = useState<BodyType>(() =>
-    localStorage.getItem('longlook-body') === 'male' ? 'male' : 'female',
-  )
-  useEffect(() => {
-    localStorage.setItem('longlook-body', body)
-  }, [body])
   const use3d = !no3d && !compareOpen
 
   useEffect(() => {
@@ -277,7 +274,7 @@ function Stage({
                 key={id}
                 type="button"
                 aria-pressed={body === id}
-                onClick={() => setBody(id)}
+                onClick={() => onBodyChange(id)}
                 className={`rounded-full px-3 py-1.5 text-[11px] transition-colors ${
                   body === id ? 'bg-ink text-white' : 'text-ink hover:bg-black/5'
                 }`}
