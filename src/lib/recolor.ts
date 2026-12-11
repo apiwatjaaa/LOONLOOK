@@ -117,6 +117,69 @@ function realWaistLine(src: CanvasImageSource, w: number, h: number, lm: Landmar
   return { yR: yAt(hR.x), yL: yAt(hL.x), belt }
 }
 
+/**
+ * แยกกางเกงเป็น 2 ขา: ใต้เป้า ลบผ้าในช่องระหว่างขา (นอกแนวขาซ้าย/ขวาที่ลากจากสะโพก→เข่า→ข้อเท้า)
+ * และวาดรอยตะเข็บด้านในขาจาง ๆ ให้เห็นว่าเป็นกางเกง ไม่ใช่ผ้าแผ่นเดียว
+ */
+function carveLegs(
+  ctx: CanvasRenderingContext2D,
+  lm: Landmark[],
+  w: number,
+  h: number,
+  waist: [{ x: number; y: number }, { x: number; y: number }] | null,
+) {
+  const vis = (i: number) => (lm[i].visibility ?? 1) > 0.5
+  if (!vis(23) || !vis(24) || !vis(25) || !vis(26)) return
+  const p = (i: number) => ({ x: lm[i].x * w, y: lm[i].y * h })
+  const hR = p(24), hL = p(23), kR = p(26), kL = p(25)
+  const hipW = Math.hypot(hL.x - hR.x, hL.y - hR.y)
+  if (hipW < 4) return
+  const sMid = { x: (lm[11].x + lm[12].x) / 2 * w, y: (lm[11].y + lm[12].y) / 2 * h }
+  const hMid = { x: (hR.x + hL.x) / 2, y: (hR.y + hL.y) / 2 }
+  const torso = Math.hypot(hMid.x - sMid.x, hMid.y - sMid.y)
+  // ปลายขา: ข้อเท้า (ถ้าเห็น) ไม่งั้นต่อจากเข่าลงไปถึงขอบภาพ
+  const end = (k: { x: number; y: number }, hip: { x: number; y: number }, ai: number) =>
+    vis(ai) ? p(ai) : { x: k.x + (k.x - hip.x) * 3, y: k.y + (k.y - hip.y) * 3 }
+  const aR = end(kR, hR, 28), aL = end(kL, hL, 27)
+  // ด้านในของแต่ละขา: เลื่อนจากแนวกลางขาเข้าหาอีกขา ครึ่งหนึ่งของความกว้างขากางเกง
+  const dir = Math.sign(hL.x - hR.x) || 1 // ขาซ้ายอยู่ทางไหนของภาพ
+  const halfKnee = hipW * 0.4, halfAnkle = hipW * 0.36
+  const inR = [{ x: kR.x + dir * halfKnee, y: kR.y }, { x: aR.x + dir * halfAnkle, y: aR.y }]
+  const inL = [{ x: kL.x - dir * halfKnee, y: kL.y }, { x: aL.x - dir * halfAnkle, y: aL.y }]
+  // เป้ากางเกง: ใต้สะโพกราว 18% ของความยาวลำตัว (และต่ำกว่าเส้นเอวเสมอ)
+  const waistY = waist ? (waist[0].y + waist[1].y) / 2 : hMid.y
+  const crotch = { x: hMid.x, y: Math.max(hMid.y + torso * 0.18, waistY + torso * 0.12) }
+  // ขายืนชิดกัน (ด้านในขาซ้อนกัน) → ไม่มีช่อง ไม่ต้องลบ
+  const gapK = (inL[0].x - inR[0].x) * dir
+  const gapA = (inL[1].x - inR[1].x) * dir
+  ctx.save()
+  if (gapK > 2 || gapA > 2) {
+    ctx.globalCompositeOperation = 'destination-out'
+    ctx.beginPath()
+    ctx.moveTo(crotch.x, crotch.y)
+    ctx.lineTo(inR[0].x, inR[0].y)
+    ctx.lineTo(inR[1].x, inR[1].y)
+    ctx.lineTo(inR[1].x, h + 10)
+    ctx.lineTo(inL[1].x, h + 10)
+    ctx.lineTo(inL[1].x, inL[1].y)
+    ctx.lineTo(inL[0].x, inL[0].y)
+    ctx.closePath()
+    ctx.fill()
+  }
+  // รอยตะเข็บด้านในขา: เส้นมืดจาง ๆ จากเป้าลงไปตามกลางระหว่างขา (วาดเฉพาะบนผ้าที่มีอยู่)
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.strokeStyle = 'rgba(0,0,0,0.28)'
+  ctx.lineWidth = Math.max(1.5, hipW * 0.05)
+  ctx.lineCap = 'round'
+  ctx.filter = `blur(${Math.max(1, hipW * 0.03)}px)`
+  ctx.beginPath()
+  ctx.moveTo(crotch.x, crotch.y - torso * 0.06)
+  ctx.lineTo(crotch.x, crotch.y)
+  ctx.lineTo((inR[0].x + inL[0].x) / 2, (inR[0].y + inL[0].y) / 2)
+  ctx.stroke()
+  ctx.restore()
+}
+
 /** เห็นไหล่และสะโพกชัดไหม (ใช้ตัดสินว่าจะแบ่งลายบน/ล่าง) */
 export function hipsVisible(lm?: Landmark[]) {
   const ok = (i: number) => !!lm && (lm[i].visibility ?? 1) > 0.6 && lm[i].y > 0 && lm[i].y < 1
@@ -392,6 +455,8 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
   // ...และเฉพาะเสื้อผ้าของคนที่ลองสวม (ไม่ย้อมคนข้าง ๆ)
   const mine = lm ? personClothes(mask, lm, buf) : null
   if (mine) fctx.drawImage(mine, 0, 0, w, h)
+  // กางเกง: แยกเป็น 2 ขาตามข้อต่อ (AI มักเห็นช่องระหว่างขาเป็นผ้าผืนเดียว → ดูเป็นก้อนสี่เหลี่ยม)
+  if (bottom && lm) carveLegs(fctx, lm, w, h, waist)
   // เข็มขัดจริง: เว้นแถบใต้เส้นเอวไว้ไม่ย้อม → เห็นเข็มขัดจริงคาดระหว่างเสื้อกับกางเกง
   if (waist && beltH > 1) {
     const [a, b] = waist
