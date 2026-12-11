@@ -328,7 +328,8 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
     unit = Math.hypot(sL.x - sR.x, sL.y - sR.y) / 4 || unit
     center = { x: (sR.x + sL.x) / 2, y: (sR.y + sL.y) / 2 }
     if (hipsVisible(lm)) {
-      if (gapY !== null) {
+      // รูปเสื้อทั้งตัว: ไม่ใช้ "ช่องว่างผ้า" (เข็มขัดหนังที่ AI ไม่นับเป็นเสื้อผ้าจะถูกมองเป็นช่องว่าง → ตัดเสื้อสั้นเกิน)
+      if (gapY !== null && !top?.shirt) {
         // เจอช่องว่างผ้า (เช่น เสื้อครอป) → แบ่งตรงนั้น เอียงตามแนวสะโพก
         const dy = gapY * h - (hR.y + hL.y) / 2
         waist = [{ x: hR.x, y: hR.y + dy }, { x: hL.x, y: hL.y + dy }]
@@ -456,12 +457,40 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
     fctx.restore()
   } else if (bottom && !top) fill(bottom, 'bottom')
 
+  // เก็บผืนผ้าก่อนตัดตาม mask ไว้ชั่วคราว (ใช้เติมเสื้อทับเข็มขัดด้านล่าง) — canvas shade ยังว่างอยู่ตอนนี้
+  if (top?.shirt) sctx.drawImage(buf.fitted, 0, 0)
   // ตัดให้อยู่เฉพาะเสื้อผ้า
   fctx.globalCompositeOperation = 'destination-in'
   fctx.drawImage(mask, 0, 0, w, h)
   // ...และเฉพาะเสื้อผ้าของคนที่ลองสวม (ไม่ย้อมคนข้าง ๆ)
   const mine = lm ? personClothes(mask, lm, buf) : null
   if (mine) fctx.drawImage(mine, 0, 0, w, h)
+  // รูปเสื้อทั้งตัว: เสื้อปล่อยชายต้องคลุมเข็มขัดด้วย แต่ AI ไม่นับเข็มขัดเป็นเสื้อผ้า (ตรงนั้นจึงไม่ถูกย้อม เห็นเป็นเส้น)
+  // → วาดเสื้อเติมแถบเหนือชายเสื้อ (12% ของลำตัว) ในความกว้างลำตัว ทับรูที่ mask เว้นไว้
+  if (top?.shirt && lm && waist) {
+    const p = (i: number) => ({ x: lm[i].x * w, y: lm[i].y * h })
+    const hR = p(24), hL = p(23), sR = p(12), sL = p(11)
+    const hipW = Math.hypot(hL.x - hR.x, hL.y - hR.y)
+    const torso = Math.hypot((hR.x + hL.x - sR.x - sL.x) / 2, (hR.y + hL.y - sR.y - sL.y) / 2)
+    const [a, b] = waist
+    const ux = (b.x - a.x) / (Math.hypot(b.x - a.x, b.y - a.y) || 1)
+    const uy = (b.y - a.y) / (Math.hypot(b.x - a.x, b.y - a.y) || 1)
+    const out = hipW * 0.3 // ข้อต่อสะโพกอยู่ด้านในตัว → ขอบลำตัวอยู่เลยออกไปราว 30% ของระยะสะโพก
+    const up = torso * 0.12
+    const r0 = { x: a.x - ux * out, y: a.y - uy * out }
+    const l0 = { x: b.x + ux * out, y: b.y + uy * out }
+    fctx.save()
+    fctx.beginPath()
+    fctx.moveTo(r0.x, r0.y - up)
+    fctx.lineTo(l0.x, l0.y - up)
+    fctx.lineTo(l0.x, l0.y)
+    fctx.lineTo(r0.x, r0.y)
+    fctx.closePath()
+    fctx.clip()
+    fctx.globalCompositeOperation = 'destination-over' // เติมเฉพาะรูที่ยังว่าง ไม่ทับของเดิม
+    fctx.drawImage(buf.shade, 0, 0)
+    fctx.restore()
+  }
   // กางเกง: แยกเป็น 2 ขาตามข้อต่อ (AI มักเห็นช่องระหว่างขาเป็นผ้าผืนเดียว → ดูเป็นก้อนสี่เหลี่ยม)
   if (bottom && lm) carveLegs(fctx, lm, w, h, waist)
   // เงาใต้ชายเสื้อ: ผ้าเสื้อทับกางเกง → ใต้ชายเสื้อมืดลงนิด ๆ แล้วจางหาย (ดูเป็นผ้า 2 ชั้นจริง)
@@ -499,6 +528,7 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
   }
   fctx.globalCompositeOperation = 'source-over'
 
+  sctx.clearRect(0, 0, w, h)
   // แสงเงา + รอยยับจากเสื้อจริง: ภาพขาวดำ แล้วหักแสงรวม (ภาพเบลอกลับสี) ออก
   sctx.drawImage(src, 0, 0, w, h)
   sctx.globalCompositeOperation = 'saturation'
