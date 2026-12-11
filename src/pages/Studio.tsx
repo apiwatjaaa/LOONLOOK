@@ -28,7 +28,8 @@ const SLOT_LABELS: Record<GarmentSlot, string> = {
   accessory: 'เครื่องประดับ',
 }
 
-const STUDIO_SLOTS = Array.from(new Set(garments.map((g) => g.slot)))
+// เอาเครื่องประดับออกจากสตูดิโอแล้ว — เหลือท่อนบน/ท่อนล่าง
+const STUDIO_SLOTS = Array.from(new Set(garments.map((g) => g.slot))).filter((s) => s !== 'accessory')
 
 const FINISHES: { id: Finish; name: string; note: string }[] = [
   { id: 'matte', name: 'ผ้าด้าน', note: 'เรียบ นุ่ม' },
@@ -397,7 +398,7 @@ function Studio() {
         </div>
 
         {/* เลือกชิ้นที่จะแก้ */}
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {STUDIO_SLOTS.map((slot) => {
             const config = outfit[slot]
             const worn = config?.enabled !== false
@@ -422,20 +423,6 @@ function Studio() {
                   <span className={`text-sm ${isActive ? 'text-ink' : 'text-muted'}`}>{SLOT_LABELS[slot]}</span>
                   <span className="truncate text-[11px] text-muted">{worn ? g?.name : 'ไม่ใส่'}</span>
                 </button>
-                {slot === 'accessory' && (
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={worn}
-                    aria-label="ใส่เครื่องประดับ"
-                    onClick={() => updateSlot(slot, { enabled: !worn })}
-                    className={`absolute right-2 top-2 h-4 w-7 rounded-full transition-colors ${worn ? 'bg-ink' : 'bg-ink/20'}`}
-                  >
-                    <span
-                      className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all ${worn ? 'left-3.5' : 'left-0.5'}`}
-                    />
-                  </button>
-                )}
                 {isActive && <span className="absolute inset-x-3 bottom-0 h-px bg-ink" />}
               </div>
             )

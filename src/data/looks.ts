@@ -21,7 +21,6 @@ export const LOOKS: Look[] = [
     outfit: {
       top: { garmentId: 'top-temp', patternId: 'solid', hue: 0, saturation: 100, scale: 1, tint: '#efe9df', finish: 'knit' },
       bottom: { garmentId: 'bottom-wide', patternId: 'solid', hue: 0, saturation: 100, scale: 1, tint: '#cdb89a', finish: 'matte' },
-      accessory: { garmentId: 'acc-belt', patternId: 'solid', hue: 0, saturation: 100, scale: 1, tint: '#1c1a19', finish: 'matte' },
     },
   },
   {
@@ -32,7 +31,6 @@ export const LOOKS: Look[] = [
     outfit: {
       top: { garmentId: 'top-jacket', patternId: 'camo', hue: 0, saturation: 100, scale: 1.2, tint: null, finish: 'denim' },
       bottom: { garmentId: 'bottom-wide', patternId: 'solid', hue: 0, saturation: 100, scale: 1, tint: '#5b7da6', finish: 'denim' },
-      accessory: { garmentId: 'sash-temp', patternId: 'leopard', hue: 0, saturation: 100, scale: 1, tint: null, finish: 'satin', enabled: true },
     },
   },
   {
@@ -43,7 +41,6 @@ export const LOOKS: Look[] = [
     outfit: {
       top: { garmentId: 'top-shirt', patternId: 'solid', hue: 0, saturation: 100, scale: 1, tint: '#efe9df', finish: 'satin' },
       bottom: { garmentId: 'bottom-pencil', patternId: 'plaid', hue: 0, saturation: 100, scale: 0.9, tint: '#6d1f2a', finish: 'matte' },
-      accessory: { garmentId: 'acc-scarf', patternId: 'stripes', hue: 0, saturation: 100, scale: 0.7, tint: '#1f2e4a', finish: 'knit' },
     },
   },
   {
@@ -54,7 +51,6 @@ export const LOOKS: Look[] = [
     outfit: {
       top: { garmentId: 'top-crop', patternId: 'floral', hue: 0, saturation: 100, scale: 1, tint: '#d49aa3', finish: 'satin' },
       bottom: { garmentId: 'bottom-midi', patternId: 'solid', hue: 0, saturation: 100, scale: 1, tint: '#efe9df', finish: 'satin' },
-      accessory: { garmentId: 'acc-belt', patternId: 'solid', hue: 0, saturation: 100, scale: 1, tint: '#9a6a3a', finish: 'matte', enabled: false },
     },
   },
 ]

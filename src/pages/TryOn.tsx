@@ -182,7 +182,8 @@ function TryOn() {
         const config = active.outfit[slot]
         if (!config || config.enabled === false) continue
         const garment = garments.find((g) => g.id === config.garmentId)
-        if (!garment) continue
+        // เอาเครื่องประดับออกแล้ว — ชุดที่บันทึกไว้ก่อนหน้าก็ไม่วาด
+        if (!garment || garment.slot === 'accessory') continue
         const custom = active.custom?.[slot]
         const pattern = custom && custom.id === config.patternId ? custom : findPattern(config.patternId)
         try {
