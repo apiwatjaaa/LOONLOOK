@@ -322,6 +322,7 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
   let center = { x: w / 2, y: h / 2 }
   let waist: [{ x: number; y: number }, { x: number; y: number }] | null = null
   let beltH = 0 // ความสูงเข็มขัดจริงใต้เส้นเอว (พิกเซล) — เว้นไว้ไม่ย้อม ให้เห็นเข็มขัดจริง
+  let shirtHem: number | null = null // ชายเสื้อที่ต้องการ (พิกเซล, กลางลำตัว) — ยืดรูปเสื้อลงมาให้ถึงตรงนี้
   if (lm) {
     const p = (i: number) => ({ x: lm[i].x * w, y: lm[i].y * h })
     const sR = p(12), sL = p(11), hR = p(24), hL = p(23)
@@ -371,6 +372,7 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
           let hem = Math.min(shirtPlace(lm, w, h, top.shirt).hemY, maxHem)
           if (use) hem = Math.max(hem, realMid + beltH) // ปิดเข็มขัดจริงด้วย
           else hem = Math.max(hem, realMid)
+          shirtHem = hem
           const dy = hem - realMid
           waist = [{ x: waist[0].x, y: waist[0].y + dy }, { x: waist[1].x, y: waist[1].y + dy }]
           beltH = 0 // เสื้อปล่อยชายคลุมเข็มขัด → ไม่ต้องเว้นแถบเข็มขัด
@@ -415,7 +417,21 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
       // กล้องหน้าแสดงแบบกระจก → กลับรูปไว้ก่อน ตัวหนังสือบนเสื้อจะอ่านออกตรง
       // (ภาพที่ไม่กลับ: ไหล่ซ้ายคนอยู่ขวาภาพ = มองหน้าคนตรง ๆ จึงวางรูปเสื้อตามปกติ)
       if (mirror) fctx.scale(-1, 1)
-      fctx.drawImage(cut.canvas, -cut.cx * k, at.top, cut.canvas.width * k, cut.canvas.height * k)
+      const W = cut.canvas.width, H = cut.canvas.height
+      const x0 = -cut.cx * k
+      // ความยาวรูปที่ต้องการ: ให้ชายเสื้อในรูปลงมาถึงชายเสื้อจริง/ขอบกางเกง (คนตัวยาว/กล้องมุมต่ำ รูปจะสั้นเกิน
+      // แล้วเห็นเป็นก้อนสีพื้นเรียบ ๆ คั่นระหว่างรูปกับกางเกง)
+      const want = shirtHem !== null ? ((shirtHem - at.y) / Math.max(0.5, Math.cos(at.angle)) - at.top) / 0.97 : 0
+      if (want > H * k * 1.01) {
+        // ยืดเฉพาะครึ่งล่างของรูป (ช่วงท้อง→ชายเสื้อ) — ครึ่งบนที่มีโลโก้/ปก/ตราสโมสรคงสัดส่วนเดิม ไม่เบี้ยว
+        const sy = Math.round(H * 0.5)
+        const topH = sy * k
+        const botH = Math.min(want - topH, (H - sy) * k * 1.8)
+        fctx.drawImage(cut.canvas, 0, 0, W, sy, x0, at.top, W * k, topH + 1)
+        fctx.drawImage(cut.canvas, 0, sy, W, H - sy, x0, at.top + topH, W * k, botH)
+      } else {
+        fctx.drawImage(cut.canvas, x0, at.top, W * k, H * k)
+      }
       fctx.restore()
       fctx.filter = 'none'
       return
