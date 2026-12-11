@@ -358,14 +358,21 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
         if (use) {
           waist = [{ x: hR.x, y: use.yR * h }, { x: hL.x, y: use.yL * h }]
           beltH = use.belt * h
-        } else if (top?.shirt) {
-          // ...แต่ไม่เกินใต้สะโพก 12% ของความยาวลำตัว (ชายเสื้อจริงไม่ยาวกว่านี้)
-          // กันกรณีรูปเสื้อมีกางเกงสีเดียวกันติดมา (เช่น ชุดบอล) แล้วเสื้อยาวลงมาทับต้นขา
+        }
+        if (top?.shirt) {
+          // รูปเสื้อทั้งตัว (เช่น เสื้อบอล) ใส่แบบปล่อยชาย: เสื้อคลุมทับเอว/เข็มขัดจริง ยาวลงไปถึงชายเสื้อในรูป
+          // ความยาวคิดจากตัวคนนั้นเอง (รูปเสื้อย่อ/ขยายตามความกว้างไหล่ คนตัวยาว/สั้นก็ได้ชายเสื้อพอดีตัว)
+          // ...แต่ไม่เกินใต้สะโพก 12% ของความยาวลำตัว (กันรูปที่มีกางเกงสีเดียวกันติดมา)
+          // ...และไม่สั้นกว่าเอวจริง (ไม่งั้นเสื้อจริงโผล่ใต้ชายเสื้อ)
           const hipY = (hR.y + hL.y) / 2
           const maxHem = hipY + (hipY - center.y) * 0.12
-          const hem = Math.min(shirtPlace(lm, w, h, top.shirt).hemY, maxHem)
-          const dy = hem - (waist[0].y + waist[1].y) / 2
-          if (dy > 0) waist = [{ x: waist[0].x, y: waist[0].y + dy }, { x: waist[1].x, y: waist[1].y + dy }]
+          const realMid = (waist[0].y + waist[1].y) / 2
+          let hem = Math.min(shirtPlace(lm, w, h, top.shirt).hemY, maxHem)
+          if (use) hem = Math.max(hem, realMid + beltH) // ปิดเข็มขัดจริงด้วย
+          else hem = Math.max(hem, realMid)
+          const dy = hem - realMid
+          waist = [{ x: waist[0].x, y: waist[0].y + dy }, { x: waist[1].x, y: waist[1].y + dy }]
+          beltH = 0 // เสื้อปล่อยชายคลุมเข็มขัด → ไม่ต้องเว้นแถบเข็มขัด
         }
       }
     }
@@ -457,6 +464,25 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
   if (mine) fctx.drawImage(mine, 0, 0, w, h)
   // กางเกง: แยกเป็น 2 ขาตามข้อต่อ (AI มักเห็นช่องระหว่างขาเป็นผ้าผืนเดียว → ดูเป็นก้อนสี่เหลี่ยม)
   if (bottom && lm) carveLegs(fctx, lm, w, h, waist)
+  // เงาใต้ชายเสื้อ: ผ้าเสื้อทับกางเกง → ใต้ชายเสื้อมืดลงนิด ๆ แล้วจางหาย (ดูเป็นผ้า 2 ชั้นจริง)
+  if (top && bottom && waist) {
+    const [a, b] = waist
+    const my = (a.y + b.y) / 2
+    const depth = unit * 0.9
+    fctx.save()
+    fctx.globalCompositeOperation = 'source-atop'
+    // เอียงตามเส้นเอว: y = my + slope·(x − กลาง)
+    const cx = (a.x + b.x) / 2
+    fctx.translate(cx, my)
+    fctx.transform(1, (b.y - a.y) / (b.x - a.x || 1), 0, 1, 0, 0)
+    fctx.translate(-cx, 0)
+    const g = fctx.createLinearGradient(0, 0, 0, depth)
+    g.addColorStop(0, 'rgba(0,0,0,0.32)')
+    g.addColorStop(1, 'rgba(0,0,0,0)')
+    fctx.fillStyle = g
+    fctx.fillRect(-w, 0, w * 3, depth)
+    fctx.restore()
+  }
   // เข็มขัดจริง: เว้นแถบใต้เส้นเอวไว้ไม่ย้อม → เห็นเข็มขัดจริงคาดระหว่างเสื้อกับกางเกง
   if (waist && beltH > 1) {
     const [a, b] = waist
