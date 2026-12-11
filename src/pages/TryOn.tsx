@@ -137,7 +137,7 @@ function TryOn() {
   const [errorMsg, setErrorMsg] = useState('')
   const [hint, setHint] = useState('')
   const [facing, setFacing] = useState<Facing>('user')
-  const [timer, setTimer] = useState<0 | 3 | 10>(0)
+  const [timer, setTimer] = useState<0 | 3 | 5 | 10>(0)
   const [countdown, setCountdown] = useState(0)
   const countdownRef = useRef(0) // id ของตัวนับถอยหลัง (ใช้ยกเลิก)
   useEffect(() => () => window.clearInterval(countdownRef.current), [])
@@ -1050,7 +1050,7 @@ function TryOn() {
                       <path d="M12 9v4l2.5 2M9 2h6" strokeLinecap="round" />
                     </svg>
                     <span className="mr-1 text-white/80">ตั้งเวลา</span>
-                    {([0, 3, 10] as const).map((t) => (
+                    {([0, 3, 5, 10] as const).map((t) => (
                       <button
                         key={t}
                         type="button"
