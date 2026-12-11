@@ -139,6 +139,8 @@ function TryOn() {
   const [facing, setFacing] = useState<Facing>('user')
   const [timer, setTimer] = useState<0 | 3 | 10>(0)
   const [countdown, setCountdown] = useState(0)
+  const countdownRef = useRef(0) // id ของตัวนับถอยหลัง (ใช้ยกเลิก)
+  useEffect(() => () => window.clearInterval(countdownRef.current), [])
   const [flash, setFlash] = useState(false)
   const [shot, setShot] = useState<string | null>(null)
   const [savedNote, setSavedNote] = useState('')
@@ -812,16 +814,21 @@ function TryOn() {
   }
 
   function handleShutter() {
-    if (countdown > 0) return
+    // กำลังนับถอยหลัง → กดอีกครั้ง = ยกเลิก
+    if (countdown > 0) {
+      window.clearInterval(countdownRef.current)
+      setCountdown(0)
+      return
+    }
     if (timer === 0) return takePhoto()
     // ตั้งเวลาถ่าย: วางมือถือแล้วถอยไปยืนเต็มตัวได้
     let left: number = timer
     setCountdown(left)
-    const id = window.setInterval(() => {
+    countdownRef.current = window.setInterval(() => {
       left -= 1
       setCountdown(left)
       if (left <= 0) {
-        window.clearInterval(id)
+        window.clearInterval(countdownRef.current)
         takePhoto()
       }
     }, 1000)
@@ -947,20 +954,9 @@ function TryOn() {
 
           {phase === 'ready' && (
             <>
-              {/* แถบบน: ตั้งเวลา / สลับกล้อง */}
+              {/* แถบบน: สถานะ / สลับกล้อง */}
               <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-black/50 to-transparent p-4">
-                <button
-                  type="button"
-                  onClick={() => setTimer((t) => (t === 0 ? 3 : t === 3 ? 10 : 0))}
-                  className={`${iconBtn} w-auto gap-1.5 px-3.5 text-xs`}
-                  aria-label="ตั้งเวลาถ่าย"
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
-                    <circle cx="12" cy="13" r="8" />
-                    <path d="M12 9v4l2.5 2M9 2h6" strokeLinecap="round" />
-                  </svg>
-                  {timer === 0 ? 'ปิด' : `${timer} วิ`}
-                </button>
+                <span className="w-11" aria-hidden />
                 {hint ? (
                   <span className="rounded-full bg-black/55 px-3.5 py-1.5 text-xs text-white backdrop-blur-md">{hint}</span>
                 ) : (
@@ -1042,6 +1038,34 @@ function TryOn() {
                   })}
                 </div>
 
+                {/* ตั้งเวลาถ่าย: วางมือถือ กดถ่าย แล้วเดินถอยไปยืนให้เห็นทั้งตัว */}
+                <div className="flex justify-center">
+                  <div
+                    role="radiogroup"
+                    aria-label="ตั้งเวลาถ่าย"
+                    className="flex items-center gap-1 rounded-full border border-white/20 bg-black/40 p-1 text-xs text-white backdrop-blur-md"
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="ml-2 mr-1 text-white/80" aria-hidden>
+                      <circle cx="12" cy="13" r="8" />
+                      <path d="M12 9v4l2.5 2M9 2h6" strokeLinecap="round" />
+                    </svg>
+                    <span className="mr-1 text-white/80">ตั้งเวลา</span>
+                    {([0, 3, 10] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        role="radio"
+                        aria-checked={timer === t}
+                        disabled={countdown > 0}
+                        onClick={() => setTimer(t)}
+                        className={`rounded-full px-3 py-1.5 transition-colors ${timer === t ? 'bg-white text-ink' : 'text-white/80 hover:text-white'}`}
+                      >
+                        {t === 0 ? 'ปิด' : `${t} วิ`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-3 items-center px-6">
                   <Link to="/studio" className={`${iconBtn} justify-self-start`} aria-label="กลับไปแก้ชุดในสตูดิโอ">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
@@ -1051,10 +1075,14 @@ function TryOn() {
                   <button
                     type="button"
                     onClick={handleShutter}
-                    aria-label="ถ่ายรูป"
-                    className="grid h-20 w-20 place-items-center justify-self-center rounded-full border-[3px] border-white transition-transform active:scale-90"
+                    aria-label={countdown > 0 ? 'ยกเลิกการตั้งเวลา' : timer ? `ถ่ายรูปใน ${timer} วินาที` : 'ถ่ายรูป'}
+                    className="relative grid h-20 w-20 place-items-center justify-self-center rounded-full border-[3px] border-white transition-transform active:scale-90"
                   >
-                    <span className="h-[62px] w-[62px] rounded-full bg-white" />
+                    <span
+                      className={`grid h-[62px] w-[62px] place-items-center rounded-full text-sm transition-colors ${countdown > 0 ? 'bg-red-500 text-white' : 'bg-white text-ink'}`}
+                    >
+                      {countdown > 0 ? 'ยกเลิก' : timer ? `${timer} วิ` : ''}
+                    </span>
                   </button>
                   <Link to="/gallery" className={`${iconBtn} justify-self-end`} aria-label="ดูแกลเลอรี">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
