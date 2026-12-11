@@ -214,6 +214,23 @@ function Studio() {
     return patternsForSlot(slot).find((p) => p.id === id) ?? findPattern(id)
   }
 
+  // มือถือ/แท็บเล็ต (เวทีอยู่บน แผงอยู่ล่าง): เลือกแล้วเลื่อนขึ้นไปดูชุดบนหุ่นให้เอง ไม่ต้องเลื่อนเอง
+  // จอคอม (lg ขึ้นไป) เวทีอยู่ข้าง ๆ ตลอดอยู่แล้ว → ไม่เลื่อน
+  const stageRef = useRef<HTMLDivElement>(null)
+  function showLook() {
+    const el = stageRef.current
+    if (!el || window.matchMedia('(min-width: 64rem)').matches) return
+    const r = el.getBoundingClientRect()
+    if (r.top >= 0 && r.bottom <= window.innerHeight) return // เห็นทั้งเวทีอยู่แล้ว
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+  }
+
+  function pick(slot: GarmentSlot, patch: Partial<SlotConfig>) {
+    updateSlot(slot, patch)
+    showLook()
+  }
+
   function updateSlot(slot: GarmentSlot, patch: Partial<SlotConfig>) {
     commit((prev) => ({ ...prev, [slot]: { ...(prev[slot] ?? defaultSlotConfig(slot)), ...patch } }))
     setPresetName(null)
@@ -230,7 +247,10 @@ function Studio() {
   function handleUpload(slot: GarmentSlot, file: File) {
     const reader = new FileReader()
     reader.onload = () => {
-      if (typeof reader.result === 'string') applyCustomPattern(slot, reader.result, 'ลายของคุณ', 'ลายผ้าที่อัปโหลดเอง', 'shirt')
+      if (typeof reader.result === 'string') {
+        applyCustomPattern(slot, reader.result, 'ลายของคุณ', 'ลายผ้าที่อัปโหลดเอง', 'shirt')
+        showLook()
+      }
     }
     reader.readAsDataURL(file)
   }
@@ -341,7 +361,7 @@ function Studio() {
   return (
     <section className="mx-auto grid w-full max-w-[1400px] flex-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12 lg:gap-8">
       {/* เวที 3 มิติ */}
-      <div className="lg:sticky lg:top-20 lg:col-span-7 lg:h-fit">
+      <div ref={stageRef} className="scroll-mt-16 lg:sticky lg:top-20 lg:col-span-7 lg:h-fit">
         <Stage
           items={previewItems}
           pieces={pieces3d}
@@ -384,7 +404,10 @@ function Studio() {
               <button
                 key={preset.name}
                 type="button"
-                onClick={() => applyLook(preset)}
+                onClick={() => {
+                  applyLook(preset)
+                  showLook()
+                }}
                 className={`h-9 rounded-full border px-4 text-xs transition-colors ${
                   presetName === preset.name
                     ? 'border-ink bg-ink text-white'
@@ -442,7 +465,7 @@ function Studio() {
               <GarmentPicker
                 options={garmentsOfSlot(activeSlot)}
                 selectedId={active.garmentId}
-                onSelect={(id) => updateSlot(activeSlot, { garmentId: id })}
+                onSelect={(id) => pick(activeSlot, { garmentId: id })}
               />
             </Section>
 
@@ -450,7 +473,7 @@ function Studio() {
               <PatternPicker
                 options={patternsForSlot(activeSlot)}
                 selectedId={active.patternId}
-                onSelect={(id) => updateSlot(activeSlot, { patternId: id, layout: id.startsWith('custom-') ? active.layout : 'repeat' })}
+                onSelect={(id) => pick(activeSlot, { patternId: id, layout: id.startsWith('custom-') ? active.layout : 'repeat' })}
               />
               <div className="flex flex-wrap gap-2">
                 <label className="btn btn-secondary h-9 cursor-pointer px-4 text-xs">
@@ -473,7 +496,7 @@ function Studio() {
                 tint={active.tint ?? null}
                 hue={active.hue}
                 saturation={active.saturation}
-                onTintChange={(tint) => updateSlot(activeSlot, { tint })}
+                onTintChange={(tint) => pick(activeSlot, { tint })}
                 onHueChange={(hue) => updateSlot(activeSlot, { hue })}
                 onSaturationChange={(saturation) => updateSlot(activeSlot, { saturation })}
               />
@@ -488,7 +511,7 @@ function Studio() {
                       key={f.id}
                       type="button"
                       aria-pressed={on}
-                      onClick={() => updateSlot(activeSlot, { finish: f.id })}
+                      onClick={() => pick(activeSlot, { finish: f.id })}
                       className={`flex flex-col items-start gap-0.5 p-2.5 text-left transition-all ${
                         on ? 'bg-ink text-white' : 'bg-white/60 text-ink hover:bg-white'
                       }`}
@@ -517,7 +540,7 @@ function Studio() {
                       key={label}
                       type="button"
                       aria-pressed={(active.layout ?? 'repeat') === layout}
-                      onClick={() => updateSlot(activeSlot, { layout })}
+                      onClick={() => pick(activeSlot, { layout })}
                       className={`h-8 flex-1 text-[11px] transition-colors ${
                         (active.layout ?? 'repeat') === layout ? 'bg-ink text-white' : 'bg-white/60 text-ink hover:bg-white'
                       }`}
@@ -548,7 +571,7 @@ function Studio() {
                       <button
                         key={deg}
                         type="button"
-                        onClick={() => updateSlot(activeSlot, { rotation: deg })}
+                        onClick={() => pick(activeSlot, { rotation: deg })}
                         className={`h-8 flex-1 text-[11px] transition-colors ${
                           (active.rotation ?? 0) === deg ? 'bg-ink text-white' : 'bg-white/60 text-ink hover:bg-white'
                         }`}
