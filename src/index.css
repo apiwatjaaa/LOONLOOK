@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* จอกว้างแนวนอน (md ขึ้นไป + กว้างกว่าสูง) — ไอแพดตั้งแนวตั้งไม่เข้าเงื่อนไข จึงได้กล้องเต็มจอ */
+@custom-variant wide (@media (min-width: 48rem) and (orientation: landscape));
+
 /* ฟอนต์ติดตั้งในโปรเจกต์ (ไม่โหลดจาก Google) ตาม DESIGN.md v2 ข้อ 2 */
 @import "@fontsource/bodoni-moda/400.css";
 @import "@fontsource/bodoni-moda/400-italic.css";
