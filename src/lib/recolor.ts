@@ -12,7 +12,7 @@ export type RecolorBuffers = {
   shade: HTMLCanvasElement
   soft: HTMLCanvasElement
   probe: HTMLCanvasElement // ภาพย่อ ใช้หาเส้นเอวจริง (รอยต่อเสื้อ/กางเกง)
-  waistY?: number // เส้นเอวจริงที่หาได้ (สัดส่วนความสูง) เฟรมก่อน ใช้กันสั่น
+  waist?: { yR: number; yL: number; belt: number; miss: number } // เส้นเอวจริงเฟรมก่อน (กันสั่น/กันกระพริบ)
 }
 
 export function makeBuffers(): RecolorBuffers {
@@ -20,13 +20,17 @@ export function makeBuffers(): RecolorBuffers {
   return { fitted: mk(), base: mk(), lit: mk(), shade: mk(), soft: mk(), probe: mk() }
 }
 
+type WaistLine = { yR: number; yL: number; belt: number } // y ที่สะโพกขวา/ซ้าย + ความสูงเข็มขัด (สัดส่วนภาพ)
+
 /**
- * หาเส้นเอวจริงจากภาพกล้อง: รอยต่อระหว่างเสื้อจริงกับกางเกงจริง (เช่น เสื้อขาว/กางเกงดำ)
- * ย่อภาพ → ไล่ทีละแถวช่วงสะโพก ดูความสว่างเฉลี่ยกลางลำตัว แถวที่สว่าง/มืดเปลี่ยนแรงสุด = เอว
- * คืนค่า y (พิกเซล) หรือ null ถ้าไม่ชัด (เสื้อกับกางเกงสีใกล้กัน)
+ * หาเส้นเอวจริงจากภาพกล้อง: รอยต่อระหว่างเสื้อจริงกับกางเกงจริง (เช่น เสื้อขาวเหน็บในกางเกงดำ)
+ * 1) ย่อภาพ → ดูความสว่างเฉลี่ยแต่ละแถวกลางลำตัว แถวที่สว่าง/มืดเปลี่ยนแรงสุด = เอว
+ * 2) แบ่งความกว้างสะโพกเป็น 6 ช่อง หาขอบเดียวกันในแต่ละช่อง → ลากเส้นตรงผ่าน (ได้ความเอียงจริง)
+ * 3) ใต้เส้นเอว ถ้ามีขอบที่สองใกล้ ๆ (เข็มขัด → กางเกง) → เก็บความสูงเข็มขัดไว้ ไม่ย้อมทับ
+ * คืนค่า null ถ้าไม่ชัด (เสื้อกับกางเกงสีใกล้กัน)
  */
-function realWaistY(src: CanvasImageSource, w: number, h: number, lm: Landmark[], buf: RecolorBuffers): number | null {
-  const pw = 96
+function realWaistLine(src: CanvasImageSource, w: number, h: number, lm: Landmark[], buf: RecolorBuffers): WaistLine | null {
+  const pw = 128
   const ph = Math.max(8, Math.round((h / w) * pw))
   const c = buf.probe
   if (c.width !== pw) c.width = pw
@@ -39,30 +43,78 @@ function realWaistY(src: CanvasImageSource, w: number, h: number, lm: Landmark[]
   const hipY = (hR.y + hL.y) / 2
   const T = hipY - (sR.y + sL.y) / 2 // ความยาวลำตัว (สัดส่วนภาพ)
   if (T <= 0) return null
-  // กลางลำตัว: ช่วงกลาง 60% ระหว่างสะโพกซ้าย-ขวา (เลี่ยงแขน/มือที่อยู่ข้างตัว)
-  const xa = Math.min(hR.x, hL.x), xb = Math.max(hR.x, hL.x)
-  const x0 = Math.max(0, Math.floor((xa + (xb - xa) * 0.2) * pw))
-  const x1 = Math.min(pw - 1, Math.ceil((xb - (xb - xa) * 0.2) * pw))
-  if (x1 - x0 < 2) return null
-  const y0 = Math.max(2, Math.floor((hipY - T * 0.25) * ph))
-  const y1 = Math.min(ph - 3, Math.ceil((hipY + T * 0.25) * ph))
-  const row: number[] = []
-  for (let y = 0; y < ph; y++) {
-    if (y < y0 - 2 || y > y1 + 2) { row.push(0); continue }
+  const lum = (xx: number, y: number) => {
+    const i = (y * pw + xx) * 4
+    return d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114
+  }
+  // ความสว่างเฉลี่ยของแถว y ในช่วงคอลัมน์ x0..x1
+  const rowMean = (y: number, x0: number, x1: number) => {
     let sum = 0
-    for (let xx = x0; xx <= x1; xx++) {
-      const i = (y * pw + xx) * 4
-      sum += d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114
+    for (let xx = x0; xx <= x1; xx++) sum += lum(xx, y)
+    return sum / (x1 - x0 + 1)
+  }
+  // หาขอบแนวนอนที่แรงสุดในช่วง y0..y1 (sign: +1 สว่าง→มืด, -1 มืด→สว่าง, 0 ไม่สน)
+  const edge = (x0: number, x1: number, y0: number, y1: number, sign = 0) => {
+    y0 = Math.max(2, y0)
+    y1 = Math.min(ph - 3, y1)
+    const m: number[] = []
+    for (let y = y0 - 2; y <= y1 + 2; y++) m[y] = rowMean(y, x0, x1)
+    let best = 0, bestY = -1, bestS = 0
+    for (let y = y0; y <= y1; y++) {
+      const diff = (m[y - 1] + m[y - 2]) / 2 - (m[y + 1] + m[y + 2]) / 2
+      if (sign && Math.sign(diff) !== sign) continue
+      if (Math.abs(diff) > best) { best = Math.abs(diff); bestY = y; bestS = Math.sign(diff) }
     }
-    row.push(sum / (x1 - x0 + 1))
+    return { y: bestY, strength: best, sign: bestS }
   }
-  let best = 0, bestY = -1
-  for (let y = y0; y <= y1; y++) {
-    const diff = Math.abs((row[y + 1] + row[y + 2]) / 2 - (row[y - 1] + row[y - 2]) / 2)
-    if (diff > best) { best = diff; bestY = y }
+  const xa = Math.min(hR.x, hL.x), xb = Math.max(hR.x, hL.x)
+  const span = xb - xa
+  if (span * pw < 6) return null
+  // 1) ขอบหลัก: กลางลำตัว 60% (เลี่ยงแขน/มือที่อยู่ข้างตัว)
+  const g = edge(
+    Math.floor((xa + span * 0.2) * pw), Math.ceil((xb - span * 0.2) * pw),
+    Math.floor((hipY - T * 0.28) * ph), Math.ceil((hipY + T * 0.25) * ph),
+  )
+  if (g.strength < 35 || g.y < 0) return null
+  // 2) ขอบเดียวกันในแต่ละช่อง (ใกล้ขอบหลัก ±7% ลำตัว ทิศสว่าง/มืดเดียวกัน)
+  const pts: { x: number; y: number }[] = []
+  const win = Math.max(2, Math.round(T * 0.07 * ph))
+  for (let k = 0; k < 6; k++) {
+    const bx0 = Math.floor((xa + (span * k) / 6) * pw)
+    const bx1 = Math.max(bx0, Math.ceil((xa + (span * (k + 1)) / 6) * pw) - 1)
+    const e = edge(bx0, bx1, g.y - win, g.y + win, g.sign)
+    if (e.y >= 0 && e.strength > 25) pts.push({ x: (bx0 + bx1 + 1) / 2 / pw, y: (e.y + 0.5) / ph })
   }
-  if (best < 40 || bestY < 0) return null // สีเสื้อกับกางเกงใกล้กันเกินไป หาไม่ได้
-  return ((bestY + 0.5) / ph) * h
+  let slope = 0
+  let cy = (g.y + 0.5) / ph
+  let cx = (xa + xb) / 2
+  if (pts.length >= 3) {
+    // ลากเส้นตรงที่ใกล้จุดทั้งหมดที่สุด (least squares)
+    const mx = pts.reduce((a, p) => a + p.x, 0) / pts.length
+    const my = pts.reduce((a, p) => a + p.y, 0) / pts.length
+    let num = 0, den = 0
+    for (const p of pts) { num += (p.x - mx) * (p.y - my); den += (p.x - mx) ** 2 }
+    // ความเอียงในหน่วยสัดส่วนภาพ จำกัดไม่ให้เอียงเกิน ~19° (0.35 ในหน่วยพิกเซล)
+    const lim = (0.35 * w) / h
+    slope = den > 0 ? Math.max(-lim, Math.min(lim, num / den)) : 0
+    cx = mx
+    cy = my
+  }
+  const yAt = (px: number) => cy + (px - cx) * slope
+  // 3) เข็มขัด: ขอบที่สอง (ทิศตรงข้ามหรือเดียวกัน) ใต้เส้นเอวไม่เกิน 9% ลำตัว
+  const below = edge(
+    Math.floor((xa + span * 0.25) * pw), Math.ceil((xb - span * 0.25) * pw),
+    g.y + 3, g.y + Math.max(4, Math.round(T * 0.09 * ph)),
+  )
+  // ขอบที่สองต้องห่างจากขอบแรกพอ (ไม่ใช่แค่ขอบเบลอของรอยต่อเดิม) และแถบตรงกลางต้องสีต่างจากกางเกงจริง ๆ
+  let belt = 0
+  if (below.y >= g.y + 3 && below.strength > 22) {
+    const bx0 = Math.floor((xa + span * 0.25) * pw), bx1 = Math.ceil((xb - span * 0.25) * pw)
+    const band = rowMean(Math.round((g.y + below.y) / 2), bx0, bx1)
+    const pants = rowMean(Math.min(ph - 1, below.y + 3), bx0, bx1)
+    if (Math.abs(band - pants) > 20) belt = (below.y - g.y) / ph
+  }
+  return { yR: yAt(hR.x), yL: yAt(hL.x), belt }
 }
 
 /** เห็นไหล่และสะโพกชัดไหม (ใช้ตัดสินว่าจะแบ่งลายบน/ล่าง) */
@@ -206,6 +258,7 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
   let unit = h * 0.05
   let center = { x: w / 2, y: h / 2 }
   let waist: [{ x: number; y: number }, { x: number; y: number }] | null = null
+  let beltH = 0 // ความสูงเข็มขัดจริงใต้เส้นเอว (พิกเซล) — เว้นไว้ไม่ย้อม ให้เห็นเข็มขัดจริง
   if (lm) {
     const p = (i: number) => ({ x: lm[i].x * w, y: lm[i].y * h })
     const sR = p(12), sL = p(11), hR = p(24), hL = p(23)
@@ -223,14 +276,25 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
         // ไม่งั้นส่วนล่างของเสื้อจริงจะถูกย้อมเป็นกางเกง (เห็นเป็นแถบสีกางเกงที่ชายเสื้อ)
         // เห็นรอยต่อเสื้อจริง/กางเกงจริงชัด (เช่น เสื้อขาวเหน็บในกางเกงดำ) → แบ่งตรงนั้นเลย
         // ชายเสื้อใหม่จะตัดตรงเข็มขัดจริง ไม่ล้นลงมาทับกางเกง
-        let real = realWaistY(src, w, h, lm, buf)
-        if (real !== null) {
+        const found = realWaistLine(src, w, h, lm, buf)
+        const prev = buf.waist
+        let use: { yR: number; yL: number; belt: number } | null = null
+        if (found) {
           // กันสั่น: ขยับจากค่าเดิมทีละน้อย (ถ้าค่าเดิมห่างไม่มาก)
-          const prev = buf.waistY !== undefined ? buf.waistY * h : null
-          if (prev !== null && Math.abs(prev - real) < h * 0.05) real = prev + (real - prev) * 0.3
-          buf.waistY = real / h
-          const dy = real - (waist[0].y + waist[1].y) / 2
-          waist = [{ x: waist[0].x, y: waist[0].y + dy }, { x: waist[1].x, y: waist[1].y + dy }]
+          const near = prev && Math.abs(prev.yR - found.yR) < 0.05 && Math.abs(prev.yL - found.yL) < 0.05
+          const k = near ? 0.3 : 1
+          use = prev && near
+            ? { yR: prev.yR + (found.yR - prev.yR) * k, yL: prev.yL + (found.yL - prev.yL) * k, belt: prev.belt + (found.belt - prev.belt) * k }
+            : found
+          buf.waist = { ...use, miss: 0 }
+        } else if (prev && prev.miss < 20) {
+          // หาไม่เจอแค่บางเฟรม (เช่น มือบัง) → ใช้เส้นเดิมไปก่อน ไม่กระพริบกลับไปตำแหน่งเดา
+          prev.miss++
+          use = prev
+        } else buf.waist = undefined
+        if (use) {
+          waist = [{ x: hR.x, y: use.yR * h }, { x: hL.x, y: use.yL * h }]
+          beltH = use.belt * h
         } else if (top?.shirt) {
           // ...แต่ไม่เกินใต้สะโพก 12% ของความยาวลำตัว (ชายเสื้อจริงไม่ยาวกว่านี้)
           // กันกรณีรูปเสื้อมีกางเกงสีเดียวกันติดมา (เช่น ชุดบอล) แล้วเสื้อยาวลงมาทับต้นขา
@@ -328,6 +392,20 @@ export function paintRecolor({ src, w, h, mask, top, bottom, lm, gapY, buf, stre
   // ...และเฉพาะเสื้อผ้าของคนที่ลองสวม (ไม่ย้อมคนข้าง ๆ)
   const mine = lm ? personClothes(mask, lm, buf) : null
   if (mine) fctx.drawImage(mine, 0, 0, w, h)
+  // เข็มขัดจริง: เว้นแถบใต้เส้นเอวไว้ไม่ย้อม → เห็นเข็มขัดจริงคาดระหว่างเสื้อกับกางเกง
+  if (waist && beltH > 1) {
+    const [a, b] = waist
+    const slope = (b.y - a.y) / (b.x - a.x || 1)
+    const yAt = (x: number) => a.y + (x - a.x) * slope
+    fctx.globalCompositeOperation = 'destination-out'
+    fctx.beginPath()
+    fctx.moveTo(0, yAt(0))
+    fctx.lineTo(w, yAt(w))
+    fctx.lineTo(w, yAt(w) + beltH)
+    fctx.lineTo(0, yAt(0) + beltH)
+    fctx.closePath()
+    fctx.fill()
+  }
   fctx.globalCompositeOperation = 'source-over'
 
   // แสงเงา + รอยยับจากเสื้อจริง: ภาพขาวดำ แล้วหักแสงรวม (ภาพเบลอกลับสี) ออก
