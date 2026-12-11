@@ -72,7 +72,8 @@ src/
 │   ├── savedOutfits.ts     # อ่าน/เขียนชุดที่บันทึกไว้ (localStorage)
 │   ├── consent.ts          # ความยินยอม PDPA (localStorage `longlook:pdpa-consent`, มีเลขเวอร์ชัน) + deleteAllData()
 │   ├── print.ts            # "ลายเดียว": วางรูปเดียวกลางผืน พื้นรอบ ๆ = สีขอบรูป
-│   └── shirtCut.ts         # "ใช้รูปเสื้อทั้งตัว": ตัดตัวเสื้อออกจากรูป (AI แยกเสื้อผ้า / สำรอง: สีมุมรูป) + วัดความกว้างลำตัว + สีหลัก
+│   ├── shirtCut.ts         # "ใช้รูปเสื้อทั้งตัว": ตัดตัวเสื้อออกจากรูป (AI แยกเสื้อผ้า / สำรอง: สีมุมรูป) + วัดความกว้างลำตัว + สีหลัก
+│   └── pwa.ts              # ติดตั้งเป็นแอป: ลงทะเบียน public/sw.js (เฉพาะ build จริง) + ปุ่มติดตั้ง (components/InstallApp.tsx ท้ายหน้าแรก) · manifest + ไอคอนใน public/
 ├── data/
 │   ├── garments.ts         # รายการแบบชุด 13 แบบ (top-*/bottom-*/acc-*) + SLOT_DRAW_ORDER
 │   ├── patterns.ts         # รายการลายผ้า + SOLID_PATTERN (ผ้าพื้นไม่มีลาย) + findPattern()

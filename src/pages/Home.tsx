@@ -8,6 +8,7 @@ import { garments } from '../data/garments'
 import Tilt from '../components/Tilt'
 import { gsap, useGSAP } from '../lib/gsap'
 import { LOOKS } from '../data/looks'
+import InstallApp from '../components/InstallApp'
 import { patterns } from '../data/patterns'
 
 // ลายที่ใช้บนผ้าตัวอย่างในการ์ด "เทียบ 3 สี"
@@ -566,6 +567,7 @@ function Home() {
 
       {/* 8. Footer */}
       <footer className="overflow-hidden bg-bg pt-14">
+        <InstallApp className="px-6 pb-8 sm:px-10" />
         <div className="flex flex-col gap-4 px-6 pb-8 text-sm text-muted sm:flex-row sm:justify-between sm:px-10">
           <Link to="/" className="hover:text-ink">
             หน้าแรก
