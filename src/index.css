@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* คอมที่ใช้เมาส์ (จอ md ขึ้นไป + pointer fine) — ไอแพด/มือถือ (จอสัมผัส) ไม่เข้าเงื่อนไขนี้ */
+@custom-variant desk (@media (min-width: 48rem) and (pointer: fine));
+
 /* ฟอนต์ติดตั้งในโปรเจกต์ (ไม่โหลดจาก Google) ตาม DESIGN.md v2 ข้อ 2 */
 @import "@fontsource/bodoni-moda/400.css";
 @import "@fontsource/bodoni-moda/400-italic.css";
